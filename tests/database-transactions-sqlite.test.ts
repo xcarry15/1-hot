@@ -7,6 +7,10 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { getExportableSettingDefaults } from '@/lib/settings-catalog';
 
 vi.unmock('@/lib/db');
+// 测试进程没有 Next 请求上下文，仅替换页面缓存通知。
+vi.mock('next/cache', async (original) => ({
+  ...await original<typeof import('next/cache')>(), revalidatePath: vi.fn(), revalidateTag: vi.fn(),
+}));
 const collectAllSources = vi.hoisted(() => vi.fn());
 const fetchHtmlDetailed = vi.hoisted(() => vi.fn());
 const createChatCompletion = vi.hoisted(() => vi.fn());
@@ -889,6 +893,72 @@ describe('真实 SQLite 的关键词结果事务', () => {
     await expect(persistArticleKeywordMatch('a1', { matched: true, matchedWords: ['新品牌'] }, controller.signal))
       .rejects.toThrow('Stopped by user');
     expect(await keywordState()).toEqual(before);
+  });
+});
+
+describe('真实 SQLite 的代表与公开状态恢复', () => {
+  it('同一内容技术重试成功后完整重推失败，仍可仅重试最新失败目标', async () => {
+    const { pushEventToFeishu } = await import('@/lib/push/delivery');
+    const targets = vi.spyOn(await import('@/lib/settings'), 'getWebhookConfigs')
+      .mockResolvedValue([{ enabled: true, url: 'https://example.com/mock', remark: '模拟目标' }]);
+    const policy = vi.spyOn(await import('@/lib/push/policy'), 'readPushSettings')
+      .mockResolvedValue({ pushMode: 'batch', minScore: 60, minRelevance: 60 });
+    const send = vi.spyOn(await import('@/lib/push/feishu-transport'), 'sendFeishuWebhook')
+      .mockResolvedValueOnce({ ok: false, retryCount: 0 })
+      .mockResolvedValueOnce({ ok: true, retryCount: 0 })
+      .mockResolvedValueOnce({ ok: false, retryCount: 0 })
+      .mockResolvedValueOnce({ ok: true, retryCount: 0 });
+    try {
+      await db.event.update({ where: { id: 'e1' }, data: { pushedAt: new Date() } });
+      for (const expected of ['failed', 'completed', 'failed', 'completed']) {
+        const mode = expected === 'failed' ? 'repush_all' : 'retry_failed';
+        expect((await pushEventToFeishu('e1', mode)).status).toBe(expected);
+      }
+      expect(send).toHaveBeenCalledTimes(4);
+      expect(await db.pushDelivery.findFirst({ where: { mode: 'retry_failed' } }))
+        .toMatchObject({ status: 'succeeded', attempt: 2 });
+    } finally {
+      send.mockRestore();
+      policy.mockRestore();
+      targets.mockRestore();
+      await db.pushLog.deleteMany();
+      await db.pushDelivery.deleteMany();
+      await db.pushTarget.deleteMany();
+    }
+  });
+
+  it('AI 重置首批提交后新代表不能沿用旧代表的公开资格', async () => {
+    await db.article.update({ where: { id: 'a2' }, data: { score: 10 } });
+    await db.article.createMany({ data: Array.from({ length: 99 }, (_, index) => ({
+      id: `a0-${index}`, sourceId: 's1', url: `https://example.com/extra/${index}`,
+      title: '同批文章', aiStatus: 'done',
+    })) });
+    const { resetAiBatch } = await import('@/lib/maintenance-service');
+    expect(await resetAiBatch('reset-ai')).toEqual({ processed: 100, nextCursor: 'a1' });
+    expect(await db.event.findUniqueOrThrow({ where: { id: 'e1' } })).toMatchObject({
+      representativeArticleId: 'a2', publicStatus: 'unpublished', publicSortAt: null,
+    });
+    expect(await db.article.findUniqueOrThrow({ where: { id: 'a1' } })).toMatchObject({
+      eventId: null, publicStatus: 'unpublished', publicPublishedAt: null,
+    });
+  });
+
+  it('恢复备份时撤回被删除来源的代表，并从重新启用的来源选择代表', async () => {
+    await db.source.create({ data: { id: 's2', name: '历史来源', url: 'https://example.com/feed', deletedAt: new Date() } });
+    await db.article.update({ where: { id: 'a2' }, data: { sourceId: 's2' } });
+    await restoreProjectBackup({
+      type: 'hot2-project-backup', version: 1, exportedAt: '2026-10-09T00:00:00Z',
+      settings: getExportableSettingDefaults(), promptVersions: [],
+      sources: [{ id: 's2', name: '恢复来源', type: 'rss', url: 'https://example.com/feed', parserConfig: '{}', enabled: true, publicEnabled: true }],
+      keywords: { entries: [], candidates: [] },
+      toolDirectory: { categories: [{ id: 'category', name: '分类', sortOrder: 0 }], tools: [] },
+    });
+    const event = () => db.event.findUniqueOrThrow({ where: { id: 'e1' } });
+    expect(await event()).toMatchObject({ representativeArticleId: null, publicStatus: 'revoked' });
+    expect(await db.eventDirty.count()).toBe(1);
+    const { repairDirtyEvents } = await import('@/lib/event/event-consistency-service');
+    expect(await repairDirtyEvents()).toBe(1);
+    expect(await event()).toMatchObject({ representativeArticleId: 'a2', publicStatus: 'published' });
   });
 });
 

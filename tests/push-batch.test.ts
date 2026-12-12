@@ -55,6 +55,12 @@ describe('pushAllUnpushed', () => {
     mocks.pushEvent.mockResolvedValue({ status: 'completed' });
   });
 
+  it('批量补偿任务每次查询均限制为到期重试', async () => {
+    mocks.eventFindMany.mockResolvedValueOnce([event('e1')]).mockResolvedValueOnce([]);
+    await pushAllUnpushed(undefined, settings, undefined, { retryOnly: true });
+    expect(mocks.pushableWhere.mock.calls).toEqual([[settings, true], [settings, true]]);
+  });
+
   it('使用固定窗口持续清空积压，而不是一次载入全部 Event', async () => {
     mocks.eventFindMany
       .mockResolvedValueOnce([event('e1', 80), event('e2', 95)])

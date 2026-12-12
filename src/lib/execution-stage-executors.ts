@@ -36,6 +36,6 @@ export async function executePushJob(
   if (respectQuietHours && await isWithinConfiguredQuietHours()) {
     return { skipped: true, reason: 'quiet-hours' };
   }
-  const result = await pushAllPendingArticles(signal, jobId, { respectQuietHours });
+  const result = await pushAllPendingArticles(signal, jobId, { respectQuietHours, retryOnly: payload.retryOnly === true });
   return { result };
 }

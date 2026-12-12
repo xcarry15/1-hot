@@ -32,7 +32,7 @@ restore_current_link() {
   local rollback_link="$APP_DIR/.current-rollback.$$"
   rm -f -- "$rollback_link"
   if [[ -n "$OLD_CURRENT_TARGET" ]]; then
-    ln -s -- "$OLD_CURRENT_TARGET" "$rollback_link"
+    ln -s -- "$OLD_CURRENT_TARGET" "$rollback_link" || return 1
     mv -Tf -- "$rollback_link" "$CURRENT_LINK"
   else
     rm -f -- "$CURRENT_LINK"
@@ -42,11 +42,11 @@ restore_current_link() {
 restart_service() {
   pm2 delete "$APP_NAME" >/dev/null 2>&1 || true
   if [[ -L "$CURRENT_LINK" ]]; then
-    cd "$CURRENT_LINK"
+    cd "$CURRENT_LINK" || return 1
   else
-    cd "$APP_DIR"
+    cd "$APP_DIR" || return 1
   fi
-  pm2 start npm --name "$APP_NAME" -- start
+  pm2 start npm --name "$APP_NAME" -- start || return 1
   pm2 save
 }
 
@@ -59,13 +59,18 @@ wait_for_health() {
 
 restore_database_backup() {
   local database_file="$SHARED_DIR/db/custom.db"
-  local backup_integrity
+  local backup_integrity staged
   # 覆盖生产库前必须确认备份非空且通过完整性检查，否则宁可放弃回滚。
   [[ -n "$BACKUP_DIR" && -f "$BACKUP_DIR/custom.db" && -s "$BACKUP_DIR/custom.db" ]] || return 1
   backup_integrity="$(sqlite3 "$BACKUP_DIR/custom.db" "PRAGMA integrity_check;" 2>/dev/null || true)"
   [[ "$backup_integrity" == "ok" ]] || return 1
-  rm -f -- "$database_file" "$database_file-journal" "$database_file-wal" "$database_file-shm"
-  cp -a -- "$BACKUP_DIR/custom.db" "$database_file"
+  staged="$(mktemp "${database_file}.restore.XXXXXXXX")" || return 1
+  cp -a -- "$BACKUP_DIR/custom.db" "$staged" || return 1
+  [[ -s "$staged" ]] || return 1
+  backup_integrity="$(sqlite3 "$staged" "PRAGMA integrity_check;")" || return 1
+  [[ "$backup_integrity" == "ok" ]] || return 1
+  rm -f -- "$database_file-journal" "$database_file-wal" "$database_file-shm" || return 1
+  mv -Tf -- "$staged" "$database_file"
 }
 
 link_release_state() {
@@ -122,18 +127,18 @@ cleanup() {
     if [[ "$DATABASE_ROLLBACK_AVAILABLE" -eq 1 ]]; then
       # 覆盖 DB 文件前先停 PM2：健康检查失败路径里 restart_service 已把服务拉起，
       # 运行中的连接会在 rm/cp 之后继续写入旧 inode，导致数据错乱。
-      if pm2 stop "$APP_NAME" >/dev/null 2>&1; then
-        restore_database_backup || true
-      else
-        echo "[deploy] WARNING: could not stop PM2 before database restore; skipping restore to avoid overwriting a live database." >&2
+      if ! pm2 stop "$APP_NAME" || ! restore_database_backup; then
+        echo "[deploy] FATAL: database rollback failed; preserving release and backup at $BACKUP_DIR. Manual recovery required." >&2
+        return 1
       fi
     fi
-    # current 软链失败时一律回到 previous，不依赖是否存在有效 DB 备份。
-    if [[ "$CURRENT_LINK_CHANGED" -eq 1 ]]; then
-      restore_current_link || true
+    if [[ "$CURRENT_LINK_CHANGED" -eq 1 ]] && ! restore_current_link; then
+      echo "[deploy] FATAL: current rollback failed; service left stopped." >&2
+      return 1
     fi
-    if [[ "$SERVICE_WAS_STOPPED" -eq 1 ]]; then
-      restart_service || true
+    if [[ "$SERVICE_WAS_STOPPED" -eq 1 ]] && ! restart_service; then
+      echo "[deploy] FATAL: restart failed; preserving release." >&2
+      return 1
     fi
     if [[ "$CURRENT_LINK_CHANGED" -eq 0 || "$DATABASE_ROLLBACK_AVAILABLE" -eq 1 ]]; then
       [[ -z "$RELEASE_DIR" ]] || rm -rf -- "$RELEASE_DIR"
@@ -209,8 +214,8 @@ else
 fi
 
 RELEASE_STAGING_DIR="$(mktemp -d "$RELEASES_DIR/.staging.XXXXXX")"
-RELEASE_DIR="$RELEASES_DIR/$RELEASE_ID"
-[[ ! -e "$RELEASE_DIR" ]] || { echo "Release already exists: $RELEASE_DIR" >&2; exit 1; }
+RELEASE_TARGET="$RELEASES_DIR/$RELEASE_ID"
+[[ ! -e "$RELEASE_TARGET" && ! -L "$RELEASE_TARGET" ]] || { echo "Release already exists: $RELEASE_TARGET" >&2; exit 1; }
 tar -xzf "$RELEASE_ARCHIVE" -C "$RELEASE_STAGING_DIR"
 [[ -f "$RELEASE_STAGING_DIR/package.json" ]] || { echo 'Release archive is invalid' >&2; exit 1; }
 [[ -d "$RELEASE_STAGING_DIR/prisma/migrations" ]] || { echo 'Release archive is missing prisma migrations' >&2; exit 1; }
@@ -237,7 +242,10 @@ rm -rf -- "$BUILD_DB_DIR"
 BUILD_DB_DIR=""
 link_release_state "$RELEASE_STAGING_DIR" "$STATE_ENV" "$STATE_DB_DIR"
 
-mv -- "$RELEASE_STAGING_DIR" "$RELEASE_DIR"
+# 仅在本次成功创建版本目录后允许退出清理删除它。
+mv -Tn -- "$RELEASE_STAGING_DIR" "$RELEASE_TARGET"
+[[ ! -d "$RELEASE_STAGING_DIR" ]] || { echo "Release already exists: $RELEASE_TARGET" >&2; exit 1; }
+RELEASE_DIR="$RELEASE_TARGET"
 RELEASE_STAGING_DIR=""
 
 if [[ "$RESET_PRODUCTION" == "NO" ]]; then
@@ -277,9 +285,9 @@ if [[ "$RESET_PRODUCTION" == "NO" ]]; then
   echo "[deploy] migration history is a valid prefix (${#APPLIED_MIGRATIONS[@]}/${#EXPECTED_MIGRATIONS[@]} applied; $((${#EXPECTED_MIGRATIONS[@]} - ${#APPLIED_MIGRATIONS[@]})) pending)"
 fi
 
-SERVICE_WAS_STOPPED=1
 echo "[deploy] stopping PM2: $APP_NAME"
 pm2 stop "$APP_NAME"
+SERVICE_WAS_STOPPED=1
 
 if [[ ! -f "$SHARED_DIR/.env" || ! -f "$SHARED_DIR/db/custom.db" ]]; then
   promote_legacy_state

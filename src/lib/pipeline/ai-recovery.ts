@@ -1,3 +1,4 @@
+import { invalidatePublicArticleCache } from '@/lib/public-article-cache';
 import { db } from '@/lib/db';
 import {
   AI_RESET_ARTICLE_SELECT,
@@ -53,6 +54,7 @@ export async function normalizeAiRecoveryBacklog(
       }
       await assertWorkerCanWrite(signal);
     }, { maxWait: 10_000, timeout: 10_000 });
+    invalidatePublicArticleCache();
     normalized += articles.length;
   }
   return normalized;

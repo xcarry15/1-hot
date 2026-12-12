@@ -5,6 +5,9 @@ const mocks = vi.hoisted(() => ({
   transaction: vi.fn(),
   settingUpsert: vi.fn(),
   settingFindUnique: vi.fn(),
+  release: vi.fn(),
+  dirty: vi.fn(),
+  raw: vi.fn(),
   sourceUpdateMany: vi.fn(),
   sourceUpsert: vi.fn(),
   keywordFindMany: vi.fn(),
@@ -18,6 +21,11 @@ const mocks = vi.hoisted(() => ({
   invalidateSettingsRuntimeCaches: vi.fn(),
   invalidateKeywordRuntimeCaches: vi.fn(),
   invalidatePublicTools: vi.fn(),
+}));
+
+vi.mock('@/lib/event/event-consistency-service', () => ({
+  releaseSourceRepresentatives: mocks.release,
+  markSourceRepresentativesDirty: mocks.dirty,
 }));
 
 vi.mock('@/lib/db', () => ({
@@ -86,7 +94,11 @@ const backup = {
 function transactionClient() {
   return {
     setting: { upsert: mocks.settingUpsert, findUnique: mocks.settingFindUnique },
-    source: { updateMany: mocks.sourceUpdateMany, upsert: mocks.sourceUpsert },
+    $executeRaw: mocks.raw,
+    source: { findMany: vi.fn().mockResolvedValue([
+      { id: 'removed', deletedAt: null }, { id: 'source-1', deletedAt: new Date() },
+      { id: 'changed', deletedAt: null, publicEnabled: false },
+    ]), updateMany: mocks.sourceUpdateMany, upsert: mocks.sourceUpsert },
     keyword: { findMany: mocks.keywordFindMany, createMany: mocks.keywordCreateMany, deleteMany: mocks.keywordDeleteMany },
     keywordCandidate: { deleteMany: mocks.keywordCandidateDeleteMany, createMany: mocks.keywordCandidateCreateMany },
     discardedItem: { deleteMany: mocks.discardedItemDeleteMany },
@@ -114,11 +126,16 @@ describe('完整配置恢复事务边界', () => {
       expect(transactionCallbackCompleted).toBe(true);
     });
 
-    await expect(restoreProjectBackup(backup)).resolves.toMatchObject({ rebuildQueued: true });
+    await expect(restoreProjectBackup({ ...backup, sources: [...backup.sources, {
+      ...backup.sources[0], id: 'changed', name: '另一来源', url: 'https://example.com/b.xml',
+    }] })).resolves.toMatchObject({ rebuildQueued: true });
 
     expect(mocks.transaction).toHaveBeenCalledWith(expect.any(Function), { maxWait: 10_000, timeout: 30_000 });
     expect(mocks.sourceUpdateMany).toHaveBeenCalledTimes(1);
-    expect(mocks.sourceUpsert).toHaveBeenCalledTimes(1);
+    expect(mocks.sourceUpsert).toHaveBeenCalledTimes(2);
+    expect(mocks.release).toHaveBeenCalledWith(expect.objectContaining({ $executeRaw: mocks.raw }), 'removed');
+    expect(mocks.raw).toHaveBeenCalledWith(expect.anything(), expect.any(Date), 'source-1');
+    expect(mocks.dirty).toHaveBeenCalledWith(expect.anything(), 'changed', 'source-public-changed');
     expect(mocks.keywordCandidateDeleteMany).toHaveBeenCalledTimes(1);
     expect(mocks.replaceToolDirectorySnapshotInTransaction).toHaveBeenCalledTimes(1);
     expect(mocks.invalidateSettingsRuntimeCaches).toHaveBeenCalledTimes(1);

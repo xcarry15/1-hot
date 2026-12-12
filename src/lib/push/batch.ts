@@ -10,6 +10,7 @@ const PUSH_CONCURRENCY = 1
 
 export interface PushExecutionOptions {
   respectQuietHours?: boolean;
+  retryOnly?: boolean;
 }
 
 export async function pushAllUnpushed(
@@ -35,7 +36,7 @@ export async function pushAllUnpushed(
     }
     assertNotAborted(signal)
     const events = await db.event.findMany({
-      where: pushableWhere(snap),
+      where: pushableWhere(snap, options?.retryOnly),
       include: { representativeArticle: { select: { score: true } } },
       orderBy: { lastSeenAt: 'desc' },
       take: PUSH_EVENT_BATCH_SIZE,

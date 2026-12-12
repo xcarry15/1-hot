@@ -181,6 +181,7 @@ export async function resetAiBatch(
     await resetArticleAiAndEventState(tx, articles);
     await assertWorkerCanWrite(signal);
   }, { maxWait: 10_000, timeout: 10_000 });
+  invalidatePublicArticleCache();
   return {
     processed: articles.length,
     nextCursor: articles[articles.length - 1]?.id ?? null,

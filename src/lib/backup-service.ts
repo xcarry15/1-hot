@@ -1,3 +1,4 @@
+import { releaseSourceRepresentatives, markSourceRepresentativesDirty } from '@/lib/event/event-consistency-service';
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { db } from '@/lib/db';
 import {
@@ -202,6 +203,12 @@ export async function restoreProjectBackup(input: unknown): Promise<ProjectBacku
     });
 
     const sourceIds = sources.map((source) => source.id);
+    const previous = await tx.source.findMany({ select: { id: true, deletedAt: true, publicEnabled: true } });
+    const previousById = new Map(previous.map((source) => [source.id, source]));
+    const retained = new Set(sourceIds);
+    for (const source of previous) {
+      if (!source.deletedAt && !retained.has(source.id)) await releaseSourceRepresentatives(tx, source.id);
+    }
     await tx.source.updateMany({
       where: sourceIds.length > 0
         ? { deletedAt: null, id: { notIn: sourceIds } }
@@ -223,6 +230,20 @@ export async function restoreProjectBackup(input: unknown): Promise<ProjectBacku
         deletedAt: null,
       };
       await tx.source.upsert({ where: { id: source.id }, update: data, create: { id: source.id, ...data } });
+      const old = previousById.get(source.id);
+      if (old?.deletedAt) {
+        // 重新纳入候选的来源可能已经没有代表，按成员归属登记。
+        await tx.$executeRaw`
+          INSERT INTO event_dirty (id, eventId, reason, createdAt)
+          SELECT lower(hex(randomblob(16))), e.id, 'source-restored', ${new Date()}
+          FROM events e JOIN articles a ON a.eventId = e.id
+          WHERE e.status = 'active' AND a.sourceId = ${source.id}
+          GROUP BY e.id
+          ON CONFLICT(eventId) DO UPDATE SET reason = excluded.reason, createdAt = excluded.createdAt
+        `;
+      } else if (old && old.publicEnabled !== source.publicEnabled) {
+        await markSourceRepresentativesDirty(tx, source.id, 'source-public-changed');
+      }
     }
 
     const existingKeywords = await tx.keyword.findMany({ select: { id: true, category: true, word: true } });

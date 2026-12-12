@@ -62,7 +62,7 @@ export async function shouldPushAtPipelineEnd(options?: { respectQuietHours?: bo
  * 契约:只推 AI 真正分析过的文章(aiStatus='done')。'failed' 文章不进推送队列,
  * 守住「推给用户的都经过 AI」;它们仍在 analyzeAllPending 的重试池里下一轮重试。
  */
-export function pushableWhere(settings: PushSettings) {
+export function pushableWhere(settings: PushSettings, retryOnly = false) {
   return {
     pushedAt: null,
     pushRetryCount: { lt: PUSH_MAX_RETRIES },
@@ -80,7 +80,7 @@ export function pushableWhere(settings: PushSettings) {
       },
     },
     OR: [
-      { nextPushRetryAt: null },
+      ...(retryOnly ? [] : [{ nextPushRetryAt: null }]),
       { nextPushRetryAt: { lte: new Date() } },
     ],
   };

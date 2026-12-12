@@ -1,3 +1,4 @@
+import { refreshEventPublicPublication } from '@/lib/public-publication-service';
 import type { Prisma } from '@prisma/client';
 import { MANUAL_OVERRIDE_FIELDS, parseManualOverrides } from '@/lib/shared/article-calibration';
 import { recalculateEventsInTransaction } from '@/lib/event-service';
@@ -123,6 +124,12 @@ export async function resetArticleAiAndEventState(
       data: {
         ...buildAiResetDataForArticle(article),
         event: { disconnect: true },
+        publicStatus: 'unpublished',
+        publicPublishedAt: null,
+        publicRevokedAt: null,
+        publicContentUpdatedAt: null,
+        publicPublicationEvaluatedAt: new Date(),
+        publicPublicationReason: 'not-event-representative',
         clusterStatus: 'pending',
         clusteredAt: null,
         clusterError: null,
@@ -136,4 +143,5 @@ export async function resetArticleAiAndEventState(
     .map((article) => article.eventId)
     .filter((id): id is string => Boolean(id)))];
   await recalculateEventsInTransaction(tx, eventIds);
+  for (const eventId of eventIds) await refreshEventPublicPublication(eventId, tx);
 }

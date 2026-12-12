@@ -486,7 +486,7 @@ export async function getCrawlLogSnapshot(
       relevance: a.relevance,
       isAd: a.isAd,
       eventPushedAt: isRepresentative ? (a.event?.pushedAt ?? null) : null,
-      eventNextRetryAt: isRepresentative ? (a.event?.nextPushRetryAt ?? null) : null,
+      eventNextRetryAt: isRepresentative && !a.event?.pushedAt && !pushResultUnknown ? (a.event?.nextPushRetryAt ?? null) : null,
       eventPushRetryCount: isRepresentative ? a.event?.pushRetryCount : undefined,
       pushTargetsConfigured: isRepresentative && pushTargetStates ? pushTargetStates.length > 0 : undefined,
       pushFailed: technicalItem?.issues.includes('push_failed') ?? false,
@@ -527,7 +527,7 @@ export async function getCrawlLogSnapshot(
       // 工作台时间列显示文章首次进入系统的采集入库时间；updatedAt 会被后续流水线/人工修改反复刷新。
       lastTime: a.createdAt.getTime(),
       // P1-6: 推送/AI 重试时间，方便管理员判断"何时自动重试"
-      pushRetryAt: projection.pushRetryAt ?? (a.event?.nextPushRetryAt ? a.event.nextPushRetryAt.toISOString() : null),
+      pushRetryAt: projection.pushRetryAt ?? stepInput.eventNextRetryAt?.toISOString() ?? null,
       processRetryAt: a.fetchStatus === 'failed' && a.nextFetchRetryAt ? a.nextFetchRetryAt.toISOString() : null,
       aiRetryAt: a.nextAiRetryAt ? a.nextAiRetryAt.toISOString() : null,
       clusterStatus: a.clusterStatus as ArticleProgress['clusterStatus'],

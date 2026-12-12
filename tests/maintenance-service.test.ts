@@ -18,7 +18,7 @@ const recalculateEventsInTransaction = vi.hoisted(() => vi.fn());
 const deleteArticlesByIds = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/maintenance/sqlite', () => ({ getDbFileSize, runVacuum }));
 vi.mock('@/lib/article-service', () => ({ deleteArticlesByIds }));
-vi.mock('@/lib/public-publication-service', () => ({ rebuildPublicPublicationSnapshotInBatches: vi.fn() }));
+vi.mock('@/lib/public-publication-service', () => ({ refreshEventPublicPublication: vi.fn(), rebuildPublicPublicationSnapshotInBatches: vi.fn() }));
 vi.mock('@/lib/public-article-cache', () => ({ invalidatePublicArticleCache: vi.fn() }));
 vi.mock('@/lib/event-service', () => ({ recalculateEventsInTransaction }));
 
@@ -81,6 +81,13 @@ describe('maintenance-service', () => {
       data: expect.objectContaining({ aiStatus: 'pending', event: { disconnect: true }, clusterStatus: 'pending' }),
     }));
     expect(recalculateEventsInTransaction).toHaveBeenCalledWith(tx, ['event-1']);
+    const { refreshEventPublicPublication } = await import('@/lib/public-publication-service');
+    const { invalidatePublicArticleCache } = await import('@/lib/public-article-cache');
+    expect(refreshEventPublicPublication).toHaveBeenCalledWith('event-1', tx);
+    expect(invalidatePublicArticleCache).toHaveBeenCalledAfter(vi.mocked(refreshEventPublicPublication));
+    expect(tx.article.update).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ publicStatus: 'unpublished', publicContentUpdatedAt: null }),
+    }));
   });
 
   it('失败 AI 重置批次不包含正常跳过文章', async () => {

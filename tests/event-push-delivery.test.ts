@@ -118,7 +118,7 @@ describe('Event 推送门禁', () => {
       representativeArticleId: 'a1', pushRetryCount: 0, nextPushRetryAt: null,
       representativeArticle: representative({ isAd: true, score: 40 }),
     });
-    mocks.pushDeliveryFindMany.mockResolvedValueOnce([]).mockResolvedValueOnce([])
+    mocks.pushDeliveryFindMany.mockResolvedValueOnce([])
       .mockResolvedValueOnce([{
         eventId: 'e1', targetId: `t-${computeUrlHash('https://hook/a').slice(0, 8)}`,
         status: 'succeeded', createdAt: new Date(), updatedAt: new Date(),
@@ -159,6 +159,22 @@ describe('Event 推送门禁', () => {
       expected.push({ label: '查看原文', url: trackingUrl.href });
     }
     expect(buttons).toEqual(expected);
+  });
+
+  it('批量补偿排除未曾投递的新事件', () => {
+    expect(pushableWhere({ pushMode: 'batch', minScore: 60, minRelevance: 60 }, true).OR)
+      .toEqual([{ nextPushRetryAt: { lte: expect.any(Date) } }]);
+  });
+
+  it('完整重推明确失败保留历史成功时间并转人工', async () => {
+    mocks.webhookConfigs = [{ url: 'https://hook/a', remark: 'A', enabled: true }];
+    mocks.eventFindUnique.mockResolvedValue({
+      id: 'e1', status: 'active', clusterReviewStatus: 'confirmed', pushedAt: new Date(),
+      representativeArticleId: 'a1', pushRetryCount: 0, representativeArticle: representative(),
+    });
+    mocks.sendWebhook.mockResolvedValueOnce({ ok: false, retryCount: 0 });
+    await pushEventToFeishu('e1', 'repush_all');
+    expect(mocks.eventUpdate).toHaveBeenCalledWith({ where: { id: 'e1' }, data: { pushRetryCount: 1, nextPushRetryAt: null } });
   });
 
   it('没有 Event 的 Article 不能直接推送', async () => {
@@ -217,13 +233,16 @@ describe('Event 推送门禁', () => {
       representativeArticleId: 'a1', pushRetryCount: 0,
       representativeArticle: representative(),
     });
+    mocks.pushDeliveryUpsert.mockResolvedValueOnce({ status: 'succeeded', updatedAt: new Date(0) });
     mocks.pushDeliveryFindMany
-      .mockResolvedValueOnce([])
       .mockResolvedValueOnce([
-        { eventId: 'e1', targetId: tidA, status: 'failed', createdAt: new Date('2026-07-18T12:00:00Z'), leaseExpiresAt: null },
+        { eventId: 'e1', targetId: tidA, status: 'failed', updatedAt: new Date(100), createdAt: new Date('2026-07-18T12:00:00Z'), leaseExpiresAt: null },
         { eventId: 'e1', targetId: tidB, status: 'succeeded', createdAt: new Date('2026-07-18T12:00:00Z'), leaseExpiresAt: null },
       ]);
     const result = await pushEventToFeishu('e1', 'retry_failed');
+    expect(mocks.pushDeliveryUpdateMany.mock.calls[0][0].where.OR).toContainEqual({
+      status: 'succeeded', updatedAt: { lt: new Date(100) },
+    });
     expect(result).toMatchObject({ mode: 'retry_failed', attempted: 1, succeeded: 1, skipped: 1 });
     expect(mocks.pushLogCreate).toHaveBeenCalledTimes(1);
   });
@@ -237,7 +256,6 @@ describe('Event 推送门禁', () => {
       representativeArticle: representative(),
     });
     mocks.pushDeliveryFindMany
-      .mockResolvedValueOnce([])
       .mockResolvedValueOnce([
         { eventId: 'e1', targetId: tid, status: 'unknown', createdAt: new Date(), leaseExpiresAt: null, lastError: 'DB write failed' },
       ]);
@@ -259,7 +277,6 @@ describe('Event 推送门禁', () => {
       representativeArticle: representative(),
     });
     mocks.pushDeliveryFindMany
-      .mockResolvedValueOnce([])
       .mockResolvedValueOnce([
         { eventId: 'e1', targetId: tid, status: 'unknown', createdAt: new Date(), leaseExpiresAt: null, lastError: 'DB write failed' },
       ]);
@@ -429,7 +446,7 @@ describe('Event 推送门禁', () => {
       representativeArticle: representative(),
     });
     mocks.pushDeliveryUpdateMany.mockRejectedValueOnce(new Error('DB unavailable')).mockResolvedValue({ count: 1 });
-    mocks.pushDeliveryFindMany.mockResolvedValueOnce([]).mockResolvedValueOnce([]).mockResolvedValueOnce([{
+    mocks.pushDeliveryFindMany.mockResolvedValueOnce([]).mockResolvedValueOnce([{
       eventId: 'e1', targetId, status: 'unknown', createdAt: new Date(), updatedAt: new Date(),
     }]);
     await expect(pushEventToFeishu('e1', 'repush_all')).resolves.toMatchObject({ status: 'failed', succeeded: 0 });

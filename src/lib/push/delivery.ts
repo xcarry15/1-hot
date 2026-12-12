@@ -30,6 +30,7 @@ export interface PushTargetState {
   webhookRemark: string;
   latestStatus: 'success' | 'failure' | 'never_attempted' | 'unknown';
   latestCreatedAt: Date | null;
+  latestUpdatedAt?: Date;
   /** 最近一次投递的失败说明；仅用于管理端技术恢复界面。 */
   latestError: string | null;
 }
@@ -158,6 +159,7 @@ export async function getPushTargetStatesForEvents(eventIds: string[]): Promise<
         webhookUrl: config.url,
         webhookRemark: config.remark || '',
         latestStatus,
+        latestUpdatedAt: delivery?.updatedAt,
         latestCreatedAt: delivery?.createdAt ?? null,
         latestError: delivery?.lastError || null,
       };
@@ -250,7 +252,7 @@ async function pushEventToFeishuInternal(
     return emptyPushResult(mode, 'failed', messages[releaseBlock]);
   }
 
-  if (mode === 'retry_failed' && event.nextPushRetryAt && event.nextPushRetryAt > new Date()) {
+  if (mode === 'retry_failed' && !event.pushedAt && event.nextPushRetryAt && event.nextPushRetryAt > new Date()) {
     return emptyPushResult(mode, 'failed', `推送重试等待中，可重试时间: ${event.nextPushRetryAt.toISOString()}`);
   }
 
@@ -295,20 +297,8 @@ async function pushEventToFeishuInternal(
   const targets = await Promise.all(enabled.map((config) => resolvePushTarget(config)));
   const targetByUrl = new Map(targets.map((target, index) => [enabled[index].url, target]));
 
-  // P0-4: Check existing deliveries before pushing — DB-level dedup
   const cVersion = contentVersion(article);
-  const existingDeliveries = await db.pushDelivery.findMany({
-    where: { eventId, targetId: { in: targets.map((target) => target.id) }, contentVersion: cVersion, mode },
-    select: { targetId: true, status: true },
-  });
-  const succeededTargets = new Set(
-    existingDeliveries.filter((del) => del.status === 'succeeded').map((del) => del.targetId),
-  );
-  const unknownTargets = new Set(
-    existingDeliveries.filter((del) => del.status === 'unknown').map((del) => del.targetId),
-  );
-
-  // Determine which targets to actually send to
+  // 按启用目标的最新投递选择，历史同模式记录只用于原子领取。
   const targetStates = await getPushTargetStates(eventId);
   const selectedUrls = new Set(targetStates.filter((target) => {
     if (mode === 'repush_all') return true;
@@ -340,14 +330,9 @@ async function pushEventToFeishuInternal(
     const target = targetByUrl.get(config.url);
     if (!target) continue;
 
-    // Skip already-succeeded deliveries for normal/retry_failed mode
-    if (mode !== 'manual_force' && mode !== 'repush_all' && succeededTargets.has(target.id)) continue;
-
-    // P0-4: Don't auto-retry unknown deliveries
-    if (mode !== 'manual_force' && mode !== 'repush_all' && unknownTargets.has(target.id)) continue;
-
+    const latest = targetStates.find((state) => state.webhookUrl === config.url);
     const ok = await pushToSingleTarget(
-      eventId, article.id, target.id, config, cVersion, mode, card, signal,
+      eventId, article.id, target.id, config, cVersion, mode, card, signal, latest,
     );
     if (ok) attemptSucceeded++;
   }
@@ -371,11 +356,13 @@ async function pushEventToFeishuInternal(
   }
 
   const nextRetryCount = event.pushRetryCount + 1;
+  const manualOnly = Boolean(event.pushedAt) || nextRetryCount >= PUSH_MAX_RETRIES
+    || finalStates.some((state) => state.latestStatus === 'unknown');
   await db.event.update({
     where: { id: eventId },
     data: {
       pushRetryCount: nextRetryCount,
-      nextPushRetryAt: nextRetryCount >= PUSH_MAX_RETRIES ? null : new Date(Date.now() + PUSH_RETRY_DELAY_MS),
+      nextPushRetryAt: manualOnly ? null : new Date(Date.now() + PUSH_RETRY_DELAY_MS),
     },
   });
 
@@ -402,6 +389,7 @@ async function pushToSingleTarget(
   mode: PushDeliveryMode,
   card: Record<string, unknown>,
   signal?: AbortSignal,
+  latest?: PushTargetState,
 ): Promise<boolean> {
   const idempotencyKey = `${eventId}:${targetId}:${contentVersionStr}:${mode}`;
   const leaseOwner = getDeliveryLeaseOwner();
@@ -442,6 +430,11 @@ async function pushToSingleTarget(
         attempt: { lt: PUSH_DELIVERY_MAX_ATTEMPTS },
         OR: [
           { status: { in: retryableStatuses } },
+          // 同版本旧账本仅在另一次明确失败之后才可重领，排除并发更新及未知结果。
+          ...(latest?.latestStatus === 'failure' && latest.latestUpdatedAt ? [{
+            status: 'succeeded',
+            updatedAt: { lt: latest.latestUpdatedAt },
+          }] : []),
           ...((mode === 'manual_force' || mode === 'repush_all') ? [{
             status: 'sending',
             OR: [

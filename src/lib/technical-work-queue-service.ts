@@ -92,7 +92,7 @@ async function buildTechnicalWorkQueue(): Promise<TechnicalWorkItem[]> {
         representativeArticleId: { not: null },
         representativeArticle: { is: { source: { is: { enabled: true, deletedAt: null } } } },
       },
-      select: { id: true, representativeArticleId: true, nextPushRetryAt: true, representativeArticle: { select: { technicalIgnoredAt: true } } },
+      select: { id: true, representativeArticleId: true, pushedAt: true, nextPushRetryAt: true, representativeArticle: { select: { technicalIgnoredAt: true } } },
     }),
   ]);
   const items = new Map<string, TechnicalWorkItem>();
@@ -133,12 +133,13 @@ async function buildTechnicalWorkQueue(): Promise<TechnicalWorkItem[]> {
     const hasUnknown = targetStates.some((target) => target.latestStatus === 'unknown');
     const hasFailure = targetStates.some((target) => target.latestStatus === 'failure' || target.latestStatus === 'unknown');
     if (!hasFailure) continue;
-    const existing = items.get(event.representativeArticleId) ?? { articleId: event.representativeArticleId, issues: [], retryAvailableAt: null, state: event.nextPushRetryAt ? 'auto_retry' : 'manual' };
+    const retryAt = event.pushedAt || hasUnknown ? null : event.nextPushRetryAt;
+    const existing = items.get(event.representativeArticleId) ?? { articleId: event.representativeArticleId, issues: [], retryAvailableAt: null, state: retryAt ? 'auto_retry' : 'manual' };
     if (!existing.issues.includes('push_failed')) existing.issues.push('push_failed');
-    existing.retryAvailableAt = event.nextPushRetryAt?.toISOString() ?? existing.retryAvailableAt;
+    existing.retryAvailableAt = retryAt?.toISOString() ?? existing.retryAvailableAt;
     // unknown 表示“可能已经投递成功”，任何自动重试都有重复投递风险；
     // 即使旧的 nextPushRetryAt 仍存在，也必须转人工确认。
-    if (hasUnknown || !event.nextPushRetryAt) existing.state = 'manual';
+    if (!retryAt) existing.state = 'manual';
     items.set(existing.articleId, existing);
   }
   return [...items.values()];

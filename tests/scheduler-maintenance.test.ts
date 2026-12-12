@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   resetOrphanedJobs: vi.fn(),
   resumeQueuedJob: vi.fn(),
   runJob: vi.fn(),
+  targets: vi.fn(),
   getSetting: vi.fn(),
   setSetting: vi.fn(),
   readAllSettings: vi.fn(),
@@ -27,6 +28,7 @@ vi.mock('@/lib/execution', () => ({
 }));
 
 vi.mock('@/lib/settings', () => ({
+  getWebhookConfigs: mocks.targets,
   getSetting: mocks.getSetting,
   setSetting: mocks.setSetting,
   readAllSettings: mocks.readAllSettings,
@@ -90,6 +92,7 @@ describe('scheduler maintenance', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.targets.mockResolvedValue([{ enabled: true, url: 'https://example.com/hook' }]);
     mocks.cleanupExpiredSendingDeliveries.mockResolvedValue(0);
     mocks.startExportWorker.mockReset();
     mocks.exportJobFindMany.mockResolvedValue([]);
@@ -112,6 +115,17 @@ describe('scheduler maintenance', () => {
       if (key === 'scheduler_push_job') return '';
       return null;
     });
+  });
+
+  it('无有效目标时批量和实时均不创建空任务', async () => {
+    vi.setSystemTime(new Date('2026-08-05T02:00:00.000Z'));
+    mocks.targets.mockResolvedValue([{ enabled: false, url: 'https://example.com' }, { enabled: true, url: ' ' }]);
+    mocks.eventFindFirst.mockResolvedValue({ id: 'due' });
+    const { maybeEnqueueBatchPush, maybeEnqueueRealtimePush } = await import('@/lib/scheduler');
+    await maybeEnqueueBatchPush({ push_mode: 'batch', push_time: '08:30' });
+    mocks.readPushSettings.mockResolvedValue({ pushMode: 'realtime' });
+    await maybeEnqueueRealtimePush({ push_mode: 'realtime' });
+    expect(mocks.runJob).not.toHaveBeenCalled();
   });
 
   it('每个调度 tick 都收口过期 sending 投递，再执行正常调度检查', async () => {
@@ -169,6 +183,7 @@ describe('scheduler maintenance', () => {
     await maybeEnqueueBatchPush({ push_mode: 'batch', push_time: '08:30' });
     expect(mocks.runJob).toHaveBeenLastCalledWith('push', expect.objectContaining({
       trigger: 'auto_retry',
+      retryOnly: true,
       idempotencyKey: expect.stringMatching(/^batch-push-retry:/),
     }));
   });

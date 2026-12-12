@@ -21,7 +21,7 @@ export async function validateSingleArticleWorkflow(
 ): Promise<{ ok: true; version: Date } | { ok: false; status: 404 | 409; reason: string }> {
   const article = await db.article.findUnique({
     where: { id: articleId },
-    select: { updatedAt: true, fetchStatus: true, clusterStatus: true, aiStatus: true, skipReason: true, eventId: true, event: { select: { nextPushRetryAt: true, pushRetryCount: true } } },
+    select: { updatedAt: true, fetchStatus: true, clusterStatus: true, aiStatus: true, skipReason: true, eventId: true, event: { select: { pushedAt: true, nextPushRetryAt: true, pushRetryCount: true } } },
   });
   if (!article) return { ok: false, status: 404, reason: '文章不存在' };
   if (intent === 'regenerate') {
@@ -42,7 +42,7 @@ export async function validateSingleArticleWorkflow(
     if ((await getFailedPushTargets(article.eventId)).length === 0) {
       return { ok: false, status: 409, reason: '当前没有失败的推送目标' };
     }
-    if (article.event?.nextPushRetryAt && article.event.nextPushRetryAt > new Date()) {
+    if (!article.event?.pushedAt && article.event?.nextPushRetryAt && article.event.nextPushRetryAt > new Date()) {
       return { ok: false, status: 409, reason: `推送重试等待中，可重试时间: ${article.event.nextPushRetryAt.toISOString()}` };
     }
   }

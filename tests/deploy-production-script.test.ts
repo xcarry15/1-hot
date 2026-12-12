@@ -63,6 +63,7 @@ set -euo pipefail
 printf 'pm2 %s\\n' "$*" >> "\${FAKE_LOG}"
 case "\${1:-}" in
   describe) exit 0 ;;
+  stop) [[ "\${FAKE_STOP_FAIL:-0}" != "1" ]] || exit 1 ;;
   *) exit 0 ;;
 esac
 `);
@@ -134,6 +135,7 @@ function createReleaseArchive(): void {
 
 function runDeploy(releaseId: string, options: {
   failHealth?: boolean;
+  failStop?: boolean;
   invalidMigrations?: boolean;
   emptyBackup?: boolean;
   badBackup?: boolean;
@@ -157,6 +159,7 @@ function runDeploy(releaseId: string, options: {
       RESET_PRODUCTION: 'NO',
       SHARED_DIR: bashPath(path.join(APP_DIR, 'shared')),
       SITE_URL: 'https://example.test',
+        FAKE_STOP_FAIL: options.failStop ? '1' : '0',
         FAKE_CURL_FAIL: options.failHealth ? '1' : '0',
         FAKE_INVALID_MIGRATIONS: options.invalidMigrations ? '1' : '0',
         FAKE_EMPTY_BACKUP: options.emptyBackup ? '1' : '0',
@@ -215,6 +218,19 @@ deployDescribe('production release deployment', () => {
     expect(commandLog).toContain('npm run db:seed');
     expect(commandLog).toContain('npm run build');
     expect(existsSync(path.join(APP_DIR, 'releases', 'release-one', '.next'))).toBe(true);
+  });
+
+  it('重复版本号不能清理现有版本', () => {
+    createReleaseArchive();
+    expect(() => runDeploy('release-one')).toThrow(/Release already exists/);
+    expect(existsSync(path.join(APP_DIR, 'current', '.next'))).toBe(true);
+  });
+
+  it('首次停服失败不删除或重启原进程', () => {
+    createReleaseArchive();
+    expect(() => runDeploy('stop-failed', { failStop: true })).toThrow();
+    expect(readFileSync(LOG_PATH, 'utf8').trim().split('\n').at(-1)).toBe('pm2 stop h2-hot2-test');
+    expect(existsSync(path.join(APP_DIR, 'current', '.next'))).toBe(true);
   });
 
   it('健康检查失败时恢复数据库备份和旧 current', () => {
@@ -289,5 +305,17 @@ deployDescribe('production release deployment', () => {
       normalizedPath(path.join(APP_DIR, 'releases', 'release-pending-migration')),
     );
     expect(readFileSync(LOG_PATH, 'utf8')).toContain('npm run db:migrate:deploy');
+  });
+
+  it('回滚复制失败时保留现库和发布目录，停止后不再启动', () => {
+    createReleaseArchive();
+    writeExecutable('cp', `#!/usr/bin/env bash
+if [[ "\${!#}" == *.restore.* ]]; then exit 28; fi
+exec /bin/cp "$@"
+`);
+    expect(() => runDeploy('failed-rollback', { failHealth: true })).toThrow(/database rollback failed/);
+    expect(readFileSync(path.join(APP_DIR, 'shared', 'db', 'custom.db'), 'utf8')).toBe('before');
+    expect(existsSync(path.join(APP_DIR, 'releases', 'failed-rollback'))).toBe(true);
+    expect(readFileSync(LOG_PATH, 'utf8').trim().split('\n').at(-1)).toBe('pm2 stop h2-hot2-test');
   });
 });

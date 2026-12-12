@@ -1,14 +1,12 @@
 import { db } from '@/lib/db'
-import { pushAllUnpushed } from '@/lib/push/batch'
+import { pushAllUnpushed, type PushExecutionOptions } from '@/lib/push/batch'
 import { readPushSettings } from '@/lib/push/policy'
 import { assertNotAborted } from '@/lib/worker-stop'
 import { advanceJobProgress, startJobStage } from '@/lib/job-progress'
 import { pushableWhere } from '@/lib/push/policy'
 import { assertWorkerCanWrite } from '@/lib/execution-write-guard'
 
-export interface PushExecutionOptions {
-  respectQuietHours?: boolean;
-}
+export type { PushExecutionOptions } from '@/lib/push/batch'
 
 export async function pushAllPendingArticles(
   signal?: AbortSignal,
@@ -17,7 +15,7 @@ export async function pushAllPendingArticles(
 ): Promise<{ total: number; processed: number; errors: number }> {
   assertNotAborted(signal)
   const pushSettings = await readPushSettings()
-  const estimate = pushSettings.pushMode === 'off' ? 0 : await db.event.count({ where: pushableWhere(pushSettings) })
+  const estimate = pushSettings.pushMode === 'off' ? 0 : await db.event.count({ where: pushableWhere(pushSettings, options?.retryOnly) })
   if (jobId) await startJobStage(jobId, { stage: 'push', total: estimate })
   // 真实飞书推送不可撤回：取消已写入 DB 但 signal 尚未轮询到的窗口内，
   // assertNotAborted 不足以拦截，必须查持久化执行权。

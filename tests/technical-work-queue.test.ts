@@ -25,6 +25,17 @@ describe('technical work queue', () => {
     expect(queue.find((item) => item.articleId === 'a2')?.issues).toEqual(['push_failed']);
   });
 
+  it('已完整推送的事件再次失败时忽略旧的自动重试时间', async () => {
+    mocks.articleFindMany.mockResolvedValue([]);
+    mocks.eventFindMany.mockResolvedValue([{
+      id: 'e1', representativeArticleId: 'a1', pushedAt: new Date(), nextPushRetryAt: new Date(Date.now() + 60_000),
+    }]);
+    mocks.targetStates.mockResolvedValue(new Map([['e1', [{ latestStatus: 'failure' }]]]));
+    await expect(getTechnicalWorkQueue()).resolves.toEqual([
+      expect.objectContaining({ articleId: 'a1', state: 'manual', retryAvailableAt: null }),
+    ]);
+  });
+
   it('投递结果未知进入人工技术待办，但不当作自动重试目标', async () => {
     mocks.articleFindMany.mockResolvedValue([]);
     mocks.eventFindMany.mockResolvedValue([{ id: 'e-unknown', representativeArticleId: 'a-unknown', nextPushRetryAt: new Date(Date.now() + 60_000), representativeArticle: { technicalIgnoredAt: null } }]);

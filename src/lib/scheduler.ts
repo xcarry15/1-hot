@@ -12,7 +12,7 @@ import { cleanupVisitAnalytics } from '@/lib/visit-analytics-service';
 
 import nodeCron from 'node-cron';
 import { runJob, resetOrphanedJobs, resumeQueuedJob } from './execution';
-import { getSetting, setSetting, readAllSettings, SETTING_KEYS } from './settings';
+import { getWebhookConfigs, getSetting, setSetting, readAllSettings, SETTING_KEYS } from './settings';
 import { parsePushMode } from '@/contracts/push';
 import { db } from './db';
 import { pushableWhere, readPushSettings } from './push/policy';
@@ -144,10 +144,13 @@ async function settlePushJobMarker(marker: PushJobMarker): Promise<'active' | 'c
   return 'active';
 }
 
-async function hasDuePushEvent(settings?: Awaited<ReturnType<typeof readPushSettings>>): Promise<boolean> {
-  const effectiveSettings = settings ?? await readPushSettings();
+async function hasPushTarget(): Promise<boolean> {
+  return (await getWebhookConfigs()).some((config) => config.enabled && config.url.trim());
+}
+
+async function hasDuePushEvent(settings: Awaited<ReturnType<typeof readPushSettings>>, retryOnly = false): Promise<boolean> {
   const event = await db.event.findFirst({
-    where: pushableWhere(effectiveSettings),
+    where: pushableWhere(settings, retryOnly),
     select: { id: true },
   });
   return Boolean(event);
@@ -156,7 +159,7 @@ async function hasDuePushEvent(settings?: Awaited<ReturnType<typeof readPushSett
 async function hasDueBatchEvent(): Promise<boolean> {
   const settings = await readPushSettings();
   if (settings.pushMode !== 'batch') return false;
-  return hasDuePushEvent(settings);
+  return hasDuePushEvent(settings, true);
 }
 
 /**
@@ -178,6 +181,7 @@ export async function maybeEnqueueBatchPush(settings: Record<string, string>): P
   // 先结算已结束 Job，再挡住新任务；否则跨过免打扰时段时可能遗留 marker。
   if (isQuietHoursNow(settings, new Date())) return;
 
+  if (!await hasPushTarget()) return;
   const lastPushDate = await getSetting(LAST_PUSH_DATE_KEY);
   const effectivePushTime = getEffectivePushTimeMinutes(
     settings[SETTING_KEYS.PUSH_TIME] || '08:30',
@@ -209,6 +213,7 @@ export async function maybeEnqueueBatchPush(settings: Record<string, string>): P
 
   const result = await runJob('push', {
     trigger: initialDue ? 'auto' : 'auto_retry',
+    retryOnly: !initialDue,
     idempotencyKey,
   });
   if (result.queued) {
@@ -222,7 +227,7 @@ export async function maybeEnqueueRealtimePush(settings: Record<string, string>)
   if (parsePushMode(settings[SETTING_KEYS.PUSH_MODE]) !== 'realtime') return;
   if (isQuietHoursNow(settings, new Date())) return;
   const pushSettings = await readPushSettings();
-  if (pushSettings.pushMode !== 'realtime' || !await hasDuePushEvent(pushSettings)) return;
+  if (pushSettings.pushMode !== 'realtime' || !await hasPushTarget() || !await hasDuePushEvent(pushSettings)) return;
 
   const clock = getZonedClock();
   const result = await runJob('push', {
