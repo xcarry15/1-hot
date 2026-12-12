@@ -204,7 +204,7 @@ export async function fetchArticleDetail(articleId: string, maxRetries = 2, sign
             error: directResult.error
               || (directResult.html
                 ? (isLikelyJavaScriptVerificationPage(directResult.html)
-                  ? 'JavaScript verification page'
+                  ? '源站返回安全检测页面'
                   : 'response has no usable article body')
                 : 'empty response'),
           });

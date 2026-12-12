@@ -179,6 +179,7 @@ function stripSensitiveRedirectHeaders(headers: HeadersInit | undefined): Header
 
 /** HTTP 200 也可能是要求浏览器写 Cookie 后刷新的验证壳，不能视为有效页面。 */
 function isLikelyJavaScriptVerificationPage(html: string): boolean {
+  if (html.length <= 128 * 1024 && html.includes('正在进行安全检测') && html.includes('系统正在检测当前网络环境')) return true;
   return html.length <= 4 * 1024
     && /\.cookie\s*=|document\.cookie/i.test(html)
     && /window\.open\s*\(/i.test(html);

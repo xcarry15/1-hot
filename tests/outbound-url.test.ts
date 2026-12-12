@@ -160,6 +160,10 @@ describe('safe redirect cookies', () => {
 });
 
 describe('JavaScript verification page detection', () => {
+  it('recognizes the Volcengine security check without mistaking an article for it', () => {
+    expect(isLikelyJavaScriptVerificationPage('<html><body>火山引擎 正在进行安全检测... 为保障您的访问安全，系统正在检测当前网络环境</body></html>')).toBe(true);
+    expect(isLikelyJavaScriptVerificationPage('<html><body>火山引擎发布安全检测产品，帮助企业保护网络环境。</body></html>')).toBe(false);
+  });
   it('does not treat a cookie-and-reload verification shell as a usable page', () => {
     expect(isLikelyJavaScriptVerificationPage(
       '<script>window.open("/news/1", "_self"); document.cookie="challenge=passed; path=/";</script>',
