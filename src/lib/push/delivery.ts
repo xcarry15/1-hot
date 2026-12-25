@@ -9,7 +9,9 @@
  */
 
 import { createHash } from 'node:crypto';
+import type { PushDelivery } from '@prisma/client';
 import { db } from '@/lib/db';
+import { withTransientSqliteRetry } from '@/lib/sqlite-write-queue';
 import { assertNotAborted } from '@/lib/worker-stop';
 import { assertWorkerCanWrite } from '@/lib/execution-write-guard';
 import { getRelatedArticles } from '@/lib/article-related-service';
@@ -100,44 +102,21 @@ export async function getPushTargetStatesForEvents(eventIds: string[]): Promise<
   const targetByHash = new Map(targets.map((target) => [target.urlHash, target.id]));
 
   const targetIds = targets.map((target) => target.id);
-  const deliveryWhere = { eventId: { in: uniqueEventIds }, targetId: { in: targetIds } };
-  // 先在数据库按 event/target 聚合出最新 updatedAt，再回查少量完整行，
-  // 避免把长期累积的整张 PushDelivery ledger 读入 Node 内存。
-  // 轻量单测 mock 没有 groupBy 时保留 findMany 降级路径。
-  // PushTarget 在首次实际投递时才创建；已启用但从未投递的目标仍应展示为 never_attempted。
-  const deliveries = targetIds.length === 0
-    ? []
-    : typeof db.pushDelivery.groupBy === 'function'
-      ? await db.$transaction(async (tx) => {
-        const latestKeys = await tx.pushDelivery.groupBy({
-          by: ['eventId', 'targetId'],
-          where: deliveryWhere,
-          _max: { updatedAt: true },
-        });
-        if (latestKeys.length === 0) return [];
-        const deliveries = [];
-        for (let offset = 0; offset < latestKeys.length; offset += 100) {
-          const keys = latestKeys.slice(offset, offset + 100);
-          const rows = await tx.pushDelivery.findMany({
-            where: {
-              OR: keys.map((key) => ({
-                eventId: key.eventId,
-                targetId: key.targetId,
-                updatedAt: key._max.updatedAt!,
-              })),
-            },
-            orderBy: [{ updatedAt: 'desc' }, { createdAt: 'desc' }],
-            select: { eventId: true, targetId: true, status: true, createdAt: true, updatedAt: true, leaseExpiresAt: true, lastError: true },
-          });
-          deliveries.push(...rows);
-        }
-        return deliveries.sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime() || b.createdAt.getTime() - a.createdAt.getTime());
-      })
-      : await db.pushDelivery.findMany({
-        where: deliveryWhere,
-        orderBy: [{ updatedAt: 'desc' }, { createdAt: 'desc' }],
-        select: { eventId: true, targetId: true, status: true, createdAt: true, updatedAt: true, leaseExpiresAt: true, lastError: true },
-      });
+  // 单条语句在同一快照中取各目标最新投递。时间并列仍按创建时间倒序，
+  // 同组只采用第一条。JSON 参数避免大量事件耗尽 SQLite 变量数。
+  type Delivery = Pick<PushDelivery, 'eventId' | 'targetId' | 'status' | 'updatedAt' | 'createdAt' | 'lastError'>;
+  const deliveries = targetIds.length === 0 ? [] : await withTransientSqliteRetry(() => db.$queryRaw<Delivery[]>`
+    WITH latest AS (
+      SELECT eventId, targetId, MAX(updatedAt) AS updatedAt
+      FROM push_deliveries
+      WHERE eventId IN (SELECT value FROM json_each(${JSON.stringify(uniqueEventIds)}))
+        AND targetId IN (SELECT value FROM json_each(${JSON.stringify(targetIds)}))
+      GROUP BY eventId, targetId
+    )
+    SELECT d.eventId, d.targetId, d.status, d.updatedAt, d.createdAt, d.lastError
+    FROM latest JOIN push_deliveries d USING (eventId, targetId, updatedAt)
+    ORDER BY d.updatedAt DESC, d.createdAt DESC
+  `);
 
   const latest = new Map<string, typeof deliveries[number]>();
   for (const delivery of deliveries) {
@@ -146,8 +125,8 @@ export async function getPushTargetStatesForEvents(eventIds: string[]): Promise<
   }
 
   for (const eventId of uniqueEventIds) {
-    result.set(eventId, enabled.map((config) => {
-      const targetId = targetByHash.get(computeUrlHash(config.url));
+    result.set(eventId, enabled.map((config, index) => {
+      const targetId = targetByHash.get(urlHashes[index]);
       const delivery = targetId ? latest.get(`${eventId}\u0000${targetId}`) : undefined;
       let latestStatus: PushTargetState['latestStatus'] = 'never_attempted';
       if (delivery) {

@@ -17,13 +17,11 @@ const interactionMocks = vi.hoisted(() => ({
 }));
 
 vi.mock('@/lib/db', () => {
-  const findMany = (args: { select?: { publicSortAt?: boolean; representativeArticle?: { select?: { title?: boolean } } } }) => (
-    args.select?.publicSortAt && !args.select.representativeArticle?.select?.title
-      ? mocks.eventRevisionFindMany(args)
-      : mocks.eventFindMany(args)
-  );
-  const event = { findMany, findFirst: mocks.eventFindFirst, count: mocks.eventCount, groupBy: mocks.eventGroupBy };
-  mocks.transaction.mockImplementation((fn: (tx: unknown) => unknown) => fn({ event }));
+  const event = { findMany: mocks.eventFindMany, findFirst: mocks.eventFindFirst, count: mocks.eventCount, groupBy: mocks.eventGroupBy };
+  const $queryRaw = (query: TemplateStringsArray, ...values: unknown[]) => query[0].includes('articleCount')
+    ? mocks.eventRevisionFindMany(query, ...values)
+    : Promise.resolve([{ id: 'e1' }]);
+  mocks.transaction.mockImplementation((fn: (tx: unknown) => unknown) => fn({ event, $queryRaw, publicFeedVersion: { findUnique: async () => ({ version: 1n }) } }));
   return { db: {
     event,
     $transaction: mocks.transaction,
@@ -133,8 +131,24 @@ describe('public-article-service Event 门禁', () => {
     ]);
     const detail = await getPublicArticleDetail('e1');
     expect(detail?.id).toBe('e1');
+    expect(mocks.articleFindUnique).not.toHaveBeenCalled();
     expect(detail?.recentArticles).toHaveLength(2);
     expect(detail?.recentArticles.map(({ relation }) => relation)).toEqual(['same_brand', 'same_event']);
+  });
+
+  it('同日导航保持同时间的 ID 顺序，投影偏差时回退到有效时间', async () => {
+    for (const stale of [false, true]) {
+      invalidatePublicArticleCache();
+      const rows = ['e3', 'e2', 'e1'].map((id) => ({
+        ...eventRow(id, '2026-07-15T01:00:00Z'),
+        publicSortAt: new Date('2026-07-15T01:00:00Z'),
+      }));
+      if (stale) rows[2].representativeArticle.publishedAt = new Date('2026-07-15T02:00:00Z');
+      mocks.eventFindMany.mockResolvedValueOnce([rows[1]]).mockResolvedValueOnce(rows);
+      const detail = await getPublicArticleDetail('e2');
+      expect(detail?.navigation.previous?.id).toBe('e3');
+      expect(detail?.navigation.next?.id).toBe(stale ? undefined : 'e1');
+    }
   });
 
   it('详情命中缓存时仍重新检查当前公开资格', async () => {
@@ -174,11 +188,11 @@ describe('公开资讯修订探针', () => {
   });
 
   it('总数不变时，旧文章修订、代表切换和成员替换仍改变指纹', async () => {
-    const initial = { id: 'e1', articleCount: 1, representativeArticleId: 'a1', representativeArticle: { publicContentUpdatedAt: new Date('2026-10-01') } };
+    const initial = { id: 'e1', articleCount: 1, representativeArticleId: 'a1', publicContentUpdatedAt: new Date('2026-10-01') };
     mocks.eventRevisionFindMany.mockResolvedValue([initial]);
     const before = await getPublicArticleFeedRevision();
     for (const changed of [
-      { ...initial, representativeArticle: { publicContentUpdatedAt: new Date('2026-10-02') } },
+      { ...initial, publicContentUpdatedAt: new Date('2026-10-02') },
       { ...initial, representativeArticleId: 'a2' },
       { ...initial, id: 'e2' },
     ]) {
@@ -190,12 +204,29 @@ describe('公开资讯修订探针', () => {
     }
   });
 
+  it('同版本的列表、分页和探针共享精确指纹，搜索词与探针键独立', async () => {
+    await listPublicArticles();
+    await listPublicArticles({ cursor: 'invalid' });
+    await getPublicArticleFeedRevision();
+    expect(mocks.eventRevisionFindMany).toHaveBeenCalledTimes(1);
+    await getPublicArticleFeedRevision({ search: '["snapshot","1",""]' });
+    expect(mocks.eventRevisionFindMany).toHaveBeenCalledTimes(2);
+  });
+
+  it('20 个搜索词的探针与版本快照各自共享一个缓存名额', async () => {
+    for (let round = 0; round < 2; round++) {
+      for (let i = 0; i < 20; i++) await getPublicArticleFeedRevision({ search: String(i) });
+    }
+    expect(mocks.transaction).toHaveBeenCalledTimes(20);
+    expect(mocks.eventRevisionFindMany).toHaveBeenCalledTimes(20);
+  });
+
   it('并发探针共享请求，公开变更后失效，并限制投影和批次', async () => {
     await Promise.all([getPublicArticleFeedRevision(), getPublicArticleFeedRevision()]);
     expect(mocks.eventRevisionFindMany).toHaveBeenCalledTimes(1);
-    expect(mocks.eventRevisionFindMany).toHaveBeenCalledWith(expect.objectContaining({ take: 500 }));
-    const query = mocks.eventRevisionFindMany.mock.calls[0][0];
-    expect(query.select.representativeArticle.select).not.toHaveProperty('cleanContent');
+    const [query, ...values] = mocks.eventRevisionFindMany.mock.calls[0];
+    expect(values.at(-1)).toBe(500);
+    expect(query.join('')).not.toContain('cleanContent');
     invalidatePublicArticleCache();
     await getPublicArticleFeedRevision();
     expect(mocks.eventRevisionFindMany).toHaveBeenCalledTimes(2);

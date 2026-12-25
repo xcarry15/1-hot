@@ -1,13 +1,13 @@
 import { createHash } from 'node:crypto';
 import { db } from '@/lib/db';
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { parseJsonArray, stripHtml } from '@/lib/shared/article-codecs';
 import { getPublicDateKey } from '@/lib/shared/public-date';
 import { recordPublicEventOriginalClick, recordPublicEventView } from '@/lib/public-view-service';
-import { getRelatedArticles } from '@/lib/article-related-service';
+import { getRelatedArticlesFor } from '@/lib/article-related-service';
 import {
   publicArticleDetailCache,
-  publicArticleRevisionCache,
+  revisionEntryFor,
   publicArticleListCache,
 } from '@/lib/public-article-cache';
 import type {
@@ -46,6 +46,7 @@ const representativeListSelect = {
 
 const representativeDetailSelect = {
   ...representativeListSelect,
+  eventId: true,
   url: true,
   cleanContent: true,
   keyPoints: true,
@@ -139,21 +140,32 @@ function decodeCursor(value: string | undefined): PublicArticleCursor | null {
   }
 }
 
-function buildSearchWhere(search: string) {
-  return search ? {
-    representativeArticle: {
-      is: {
-        aiStatus: 'done',
-        clusterStatus: 'clustered',
-        source: { is: { publicEnabled: true, deletedAt: null } },
-        OR: [
-          { title: { contains: search } },
-          { summary: { contains: search } },
-          { brand: { contains: search } },
-        ],
-      },
-    },
-  } : {};
+// 与 publicEventWhere 对照。列表用相关子查询逐条核验，避免 SQLite 为 13 条卡片
+// 预扫整个文章表构造 Bloom filter。修订需要来源字段，按事件顺序直接关联。
+function publicFeedSql(search: string, order: 'page' | 'revision') {
+  const pattern = `%${search}%`;
+  const eligible = Prisma.sql`
+    a.aiStatus = 'done' AND a.clusterStatus = 'clustered'
+    AND s.publicEnabled = 1 AND s.deletedAt IS NULL
+    ${search ? Prisma.sql`AND (a.title LIKE ${pattern} OR a.summary LIKE ${pattern} OR a.brand LIKE ${pattern})` : Prisma.empty}
+  `;
+  const event = Prisma.sql`e.status = 'active' AND e.clusterReviewStatus = 'confirmed' AND e.publicStatus = 'published'`;
+  if (order === 'page') {
+    return Prisma.sql`
+      FROM events e INDEXED BY events_publicStatus_publicSortAt_idx
+      WHERE ${event} AND EXISTS (
+        SELECT 1 FROM articles a JOIN sources s ON s.id = a.sourceId
+        WHERE a.id = e.representativeArticleId AND ${eligible}
+      )
+    `;
+  }
+  return Prisma.sql`
+    -- 合并门禁为单个布尔表达式，避免分批读取时按状态索引重复排序。
+    FROM events e
+    CROSS JOIN articles a ON a.id = e.representativeArticleId
+    CROSS JOIN sources s ON s.id = a.sourceId
+    WHERE (${event}) IS TRUE AND ${eligible}
+  `;
 }
 
 async function buildList(params: PublicArticleListParams): Promise<PublicArticleListResponseDto> {
@@ -163,19 +175,14 @@ async function buildList(params: PublicArticleListParams): Promise<PublicArticle
 async function buildListInTransaction(tx: Prisma.TransactionClient, params: PublicArticleListParams): Promise<PublicArticleListResponseDto> {
   const search = normalizeText(params.search, 100);
   const cursor = decodeCursor(params.cursor);
-  const searchWhere = buildSearchWhere(search);
-  const feedWhere = {
-    ...publicEventWhere,
-    ...(cursor ? {
-      OR: [
-        { publicSortAt: { lt: cursor.publicSortAt } },
-        { publicSortAt: cursor.publicSortAt, id: { lt: cursor.id } },
-      ],
-    } : {}),
-    ...searchWhere,
-  };
+  // 先按索引确定至多 13 个公开事件，避免 ORM 关联排序扫描整个结果集。
+  const ids = await tx.$queryRaw<{ id: string }[]>`
+    SELECT e.id ${publicFeedSql(search, 'page')}
+    ${cursor ? Prisma.sql`AND (e.publicSortAt, e.id) < (${cursor.publicSortAt}, ${cursor.id})` : Prisma.empty}
+    ORDER BY e.publicSortAt DESC, e.id DESC LIMIT ${PUBLIC_PAGE_SIZE + 1}
+  `;
   const rows = await tx.event.findMany({
-    where: feedWhere,
+    where: { id: { in: ids.map(({ id }) => id) } },
     select: {
       id: true,
       firstSeenAt: true,
@@ -215,40 +222,66 @@ async function buildListInTransaction(tx: Prisma.TransactionClient, params: Publ
   };
 }
 
+const REVISION_BATCH_SIZE = 500;
+
+type RevisionRow = {
+  id: string;
+  articleCount: bigint | number;
+  publicSortAt: Date | null;
+  representativeArticleId: string;
+  publicContentUpdatedAt: Date | null;
+  sourceName: string;
+  sourceType: string;
+};
+
 async function readPublicFeedRevision(tx: Prisma.TransactionClient, search: string): Promise<PublicArticleFeedRevisionDto> {
-  // 每批只读轻量修订字段；固定内存哈希覆盖撤回、代表切换和旧文章修改。
+  // 只有在同一读事务中验证版本后才能复用结果。缓存只保存已算完的值，
+  // 不等待其他事务中的 Promise，避免队列自锁。版本行缺失时保守地重新计算。
+  const entry = revisionEntryFor(search);
+  const marker = await tx.publicFeedVersion.findUnique({ where: { id: 1 } });
+  if (marker && marker.version === entry.snapshot?.version) return entry.snapshot.result;
+
   const hash = createHash('sha256');
   let cursor: string | undefined;
   let total = 0;
   while (true) {
-    const rows = await tx.event.findMany({
-      where: { ...publicEventWhere, ...buildSearchWhere(search), ...(cursor ? { id: { gt: cursor } } : {}) },
-      orderBy: { id: 'asc' },
-      take: 500,
-      select: {
-        id: true,
-        articleCount: true,
-        publicSortAt: true,
-        representativeArticleId: true,
-        representativeArticle: { select: { publicContentUpdatedAt: true, source: { select: { name: true, type: true } } } },
-      },
-    });
-    for (const row of rows) hash.update(JSON.stringify(row) + '\n');
+    const rows: RevisionRow[] = await tx.$queryRaw`
+      SELECT e.id, e.articleCount, e.publicSortAt, e.representativeArticleId,
+             a.publicContentUpdatedAt, s.name AS sourceName, s.type AS sourceType
+      ${publicFeedSql(search, 'revision')}
+        ${cursor === undefined ? Prisma.empty : Prisma.sql`AND e.id > ${cursor}`}
+      ORDER BY e.id ASC LIMIT ${REVISION_BATCH_SIZE}
+    `;
+    // 保留原 Prisma 投影的嵌套结构、属性顺序及日期序列化，避免升级导致虚假更新。
+    for (const row of rows) {
+      hash.update(JSON.stringify({
+        id: row.id,
+        articleCount: Number(row.articleCount),
+        publicSortAt: row.publicSortAt,
+        representativeArticleId: row.representativeArticleId,
+        representativeArticle: {
+          publicContentUpdatedAt: row.publicContentUpdatedAt,
+          source: { name: row.sourceName, type: row.sourceType },
+        },
+      }) + '\n');
+    }
     total += rows.length;
-    if (rows.length < 500) break;
+    if (rows.length < REVISION_BATCH_SIZE) break;
     cursor = rows[rows.length - 1].id;
   }
-  return { total, revision: hash.digest('hex') };
+  const result = { total, revision: hash.digest('hex') };
+  if (marker) entry.snapshot = { version: marker.version, result };
+  return result;
 }
 
 export async function getPublicArticleFeedRevision(params: Pick<PublicArticleListParams, 'search'> = {}): Promise<PublicArticleFeedRevisionDto> {
   const search = normalizeText(params.search, 100);
-  const cached = publicArticleRevisionCache.get(search);
-  if (cached) return cached.value;
+  const entry = revisionEntryFor(search);
+  if (entry.probe && entry.probe.expiresAt > Date.now()) return entry.probe.value;
   const value = db.$transaction((tx) => readPublicFeedRevision(tx, search));
-  publicArticleRevisionCache.set(search, { value, expiresAt: Date.now() + 15_000 });
+  entry.probe = { value, expiresAt: Date.now() + 15_000 };
   void value.catch(() => {
-    if (publicArticleRevisionCache.get(search)?.value === value) publicArticleRevisionCache.delete(search);
+    if (entry.probe?.value === value) delete entry.probe;
   });
   return value;
 }
@@ -286,16 +319,20 @@ async function buildPublicArticleDetail(id: string): Promise<PublicArticleDetail
       select: {
         id: true,
         firstSeenAt: true,
+        publicSortAt: true,
         representativeArticle: { select: { title: true, publishedAt: true } },
       },
       orderBy: [{ publicSortAt: 'desc' }, { id: 'desc' }],
       take: PUBLIC_MAX_ROWS_PER_DATE,
     }),
-    getRelatedArticles(article.id, undefined, { visibility: 'public' }),
+    getRelatedArticlesFor(article, undefined, { visibility: 'public' }),
   ]);
-  const sortedNavigation = sameDateRows
-    .filter((candidate) => candidate.representativeArticle)
-    .sort(sortEvents);
+  // 发布时 publicSortAt 已按 publishedAt ?? firstSeenAt 写入。正常数据直接沿用
+  // 数据库顺序定位相邻行，仅在旧数据投影有偏差时按原有效日期规则重排。
+  const sortedNavigation = sameDateRows.filter((candidate) => candidate.representativeArticle);
+  if (sortedNavigation.some((candidate) => candidate.publicSortAt?.getTime() !== effectiveDate(candidate).getTime())) {
+    sortedNavigation.sort(sortEvents);
+  }
   const index = sortedNavigation.findIndex((candidate) => candidate.id === id);
   const [newerBoundary, olderBoundary] = await Promise.all([
     index === 0
@@ -313,7 +350,7 @@ async function buildPublicArticleDetail(id: string): Promise<PublicArticleDetail
         })
       : Promise.resolve(null),
   ]);
-  const recentArticles = (recentArticleRows ?? []).map((candidate) => ({
+  const recentArticles = recentArticleRows.map((candidate) => ({
     id: candidate.id,
     eventId: candidate.eventId ?? row.id,
     title: candidate.title,

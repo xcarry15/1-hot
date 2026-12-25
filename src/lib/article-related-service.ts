@@ -9,11 +9,9 @@ const RELATED_CANDIDATE_TAKE = 300;
 type RelatedArticleBase = {
   id: string;
   title: string;
-  summary: string;
   score: number;
   createdAt: Date;
   publishedAt: Date | null;
-  aiStatus: string;
   brand: string;
 };
 
@@ -59,13 +57,11 @@ const relatedCandidateSelect = {
   id: true,
   eventId: true,
   title: true,
-  summary: true,
   url: true,
   brand: true,
   score: true,
   createdAt: true,
   publishedAt: true,
-  aiStatus: true,
   source: { select: { name: true, type: true } },
   event: { select: relatedEventSelect },
   representedEvent: { select: relatedEventSelect },
@@ -81,7 +77,7 @@ function compareByEffectiveTime(a: RelatedArticle, b: RelatedArticle): number {
   return b.createdAt.getTime() - a.createdAt.getTime();
 }
 
-function hasSharedBrand(article: RelatedArticleBase, candidate: RelatedArticleBase): boolean {
+function hasSharedBrand(article: RelatedOrigin, candidate: RelatedArticleBase): boolean {
   const articleBrands = splitBrands(article.brand);
   const candidateBrands = splitBrands(candidate.brand);
   const candidateBrandSet = new Set(candidateBrands);
@@ -126,7 +122,7 @@ function isWithinRecentWindow(date: Date, cutoff: Date): boolean {
 }
 
 function getCandidateRelation(
-  article: RelatedArticleBase & { eventId: string | null },
+  article: RelatedOrigin,
   candidate: RelatedCandidate,
 ): RelatedArticle['relation'] | null {
   if (article.eventId && candidate.eventId === article.eventId) return 'same_event';
@@ -164,20 +160,19 @@ export async function getRelatedArticles(
 ): Promise<RelatedArticle[] | null> {
   const article = await db.article.findUnique({
     where: { id },
-    select: {
-      id: true,
-      title: true,
-      summary: true,
-      brand: true,
-      score: true,
-      createdAt: true,
-      publishedAt: true,
-      aiStatus: true,
-      eventId: true,
-    },
+    select: { id: true, brand: true, eventId: true },
   });
-  if (!article) return null;
+  return article ? getRelatedArticlesFor(article, requestedTake, options) : null;
+}
 
+type RelatedOrigin = { id: string; brand: string; eventId: string | null };
+
+export async function getRelatedArticlesFor(
+  article: RelatedOrigin,
+  requestedTake?: number,
+  options: RelatedArticleOptions = {},
+): Promise<RelatedArticle[]> {
+  const { id } = article;
   const brands = splitBrands(article.brand);
   const cutoff = new Date(Date.now() - RELATED_WINDOW_DAYS * 24 * 60 * 60 * 1000);
   const visibility = options.visibility;
@@ -188,17 +183,14 @@ export async function getRelatedArticles(
         ...(eventVisibilityWhere ? { event: { is: eventVisibilityWhere } } : {}),
       }
     : null;
-  const brandBranches: Prisma.ArticleWhereInput[] = brands.map((brand) => ({
-    brand: { contains: brand },
-  })).map((branch) => ({
-    ...branch,
-    ...(eventVisibilityWhere ? { representedEvent: { is: eventVisibilityWhere } } : {}),
-  }));
-
-  const relationBranches = [
-    ...(sameEventBranch ? [sameEventBranch] : []),
-    ...(brandBranches.length > 0 ? brandBranches : []),
-  ];
+  const relationBranches: Prisma.ArticleWhereInput[] = sameEventBranch ? [sameEventBranch] : [];
+  if (brands.length > 0) {
+    // 多品牌共享一次代表事件门禁，仍在截取候选之前做完整过滤。
+    relationBranches.push({
+      OR: brands.map((brand) => ({ brand: { contains: brand } })),
+      ...(eventVisibilityWhere ? { representedEvent: { is: eventVisibilityWhere } } : {}),
+    });
+  }
   if (relationBranches.length === 0) return [];
 
   const candidates = await db.article.findMany({

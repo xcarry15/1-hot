@@ -1,4 +1,5 @@
-import type { Prisma } from '@prisma/client';
+import type { Article, Event } from '@prisma/client';
+import { withTransientSqliteRetry } from '@/lib/sqlite-write-queue';
 import { db } from '@/lib/db';
 import { getPushTargetStatesForEvents } from '@/lib/push/delivery';
 import { isAiRetryWaiting, isTechnicalAiFailure } from '@/contracts/workflow';
@@ -12,17 +13,11 @@ export interface TechnicalWorkItem {
   state: 'auto_retry' | 'waiting' | 'manual';
 }
 
-const articleFailureWhere: Prisma.ArticleWhereInput = {
-  technicalIgnoredAt: null,
-  source: { is: { enabled: true, deletedAt: null } },
-  OR: [
-    { fetchStatus: 'failed' },
-    { clusterStatus: 'failed' },
-    { aiStatus: 'failed' },
-    { aiStatus: 'pending', nextAiRetryAt: { not: null } },
-    { aiStatus: 'skipped', skipReason: { startsWith: 'AI 连续失败' } },
-  ],
-};
+type FailedArticle = Pick<Article,
+  'id' | 'fetchStatus' | 'nextFetchRetryAt' | 'clusterStatus' | 'aiStatus' |
+  'skipReason' | 'nextClusterRetryAt' | 'nextAiRetryAt'
+>;
+type PushCandidate = Pick<Event, 'id' | 'representativeArticleId' | 'pushedAt' | 'nextPushRetryAt'>;
 
 const TECHNICAL_QUEUE_TTL_MS = 5_000;
 let technicalQueueCache: { expiresAt: number; value: Promise<TechnicalWorkItem[]> } | null = null;
@@ -82,18 +77,31 @@ export async function getTechnicalWorkQueue(): Promise<TechnicalWorkItem[]> {
 
 async function buildTechnicalWorkQueue(): Promise<TechnicalWorkItem[]> {
   const [articles, events] = await Promise.all([
-    db.article.findMany({
-      where: articleFailureWhere,
-      select: { id: true, fetchStatus: true, nextFetchRetryAt: true, clusterStatus: true, aiStatus: true, skipReason: true, nextClusterRetryAt: true, nextAiRetryAt: true },
-    }),
-    db.event.findMany({
-      where: {
-        status: 'active',
-        representativeArticleId: { not: null },
-        representativeArticle: { is: { source: { is: { enabled: true, deletedAt: null } } } },
-      },
-      select: { id: true, representativeArticleId: true, pushedAt: true, nextPushRetryAt: true, representativeArticle: { select: { technicalIgnoredAt: true } } },
-    }),
+    // 分支各自按状态筛选，UNION 合并同篇多项失败。先限制候选，避免每个来源重扫文章表。
+    withTransientSqliteRetry(() => db.$queryRaw<FailedArticle[]>`
+      SELECT id, fetchStatus, nextFetchRetryAt, clusterStatus, aiStatus,
+             skipReason, nextClusterRetryAt, nextAiRetryAt
+      FROM articles
+      WHERE rowid IN (
+        SELECT rowid FROM articles WHERE fetchStatus = 'failed'
+        UNION SELECT rowid FROM articles WHERE clusterStatus = 'failed'
+        UNION SELECT rowid FROM articles WHERE aiStatus = 'failed'
+        UNION SELECT rowid FROM articles WHERE aiStatus = 'pending' AND nextAiRetryAt IS NOT NULL
+        UNION SELECT rowid FROM articles WHERE aiStatus = 'skipped' AND skipReason LIKE 'AI 连续失败%'
+      )
+      AND technicalIgnoredAt IS NULL
+      AND sourceId IN (SELECT id FROM sources WHERE enabled = 1 AND deletedAt IS NULL)
+    `),
+    // 仅排除无投递和全成功的事件，最终失败判定仍由当前启用目标的最新状态决定。
+    withTransientSqliteRetry(() => db.$queryRaw<PushCandidate[]>`
+      SELECT e.id, e.representativeArticleId, e.pushedAt, e.nextPushRetryAt
+      FROM events e
+      CROSS JOIN articles a ON a.id = e.representativeArticleId
+      CROSS JOIN sources s ON s.id = a.sourceId
+      WHERE e.id IN (SELECT eventId FROM push_deliveries WHERE status <> 'succeeded')
+        AND e.status = 'active' AND a.technicalIgnoredAt IS NULL
+        AND s.enabled = 1 AND s.deletedAt IS NULL
+    `),
   ]);
   const items = new Map<string, TechnicalWorkItem>();
   for (const article of articles) {
@@ -128,7 +136,7 @@ async function buildTechnicalWorkQueue(): Promise<TechnicalWorkItem[]> {
   }
   const targetStatesByEvent = await getPushTargetStatesForEvents(events.map((event) => event.id));
   for (const event of events) {
-    if (!event.representativeArticleId || event.representativeArticle?.technicalIgnoredAt) continue;
+    if (!event.representativeArticleId) continue;
     const targetStates = targetStatesByEvent.get(event.id) ?? [];
     const hasUnknown = targetStates.some((target) => target.latestStatus === 'unknown');
     const hasFailure = targetStates.some((target) => target.latestStatus === 'failure' || target.latestStatus === 'unknown');

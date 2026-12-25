@@ -1,7 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({ articleFindMany: vi.fn(), articleFindFirst: vi.fn(), eventFindMany: vi.fn(), targetStates: vi.fn() }));
-vi.mock('@/lib/db', () => ({ db: { article: { findMany: mocks.articleFindMany, findFirst: mocks.articleFindFirst }, event: { findMany: mocks.eventFindMany } } }));
+vi.mock('@/lib/db', () => ({ db: {
+  article: { findFirst: mocks.articleFindFirst },
+  $queryRaw: (query: TemplateStringsArray) => query[0].includes('push_deliveries')
+    ? mocks.eventFindMany(query[0]) : mocks.articleFindMany(query[0]),
+} }));
 vi.mock('@/lib/push/delivery', () => ({ getPushTargetStatesForEvents: mocks.targetStates }));
 
 import { getTechnicalWorkQueue, hasDueTechnicalRecovery, invalidateTechnicalWorkQueueCache } from '@/lib/technical-work-queue-service';
@@ -55,14 +59,12 @@ describe('technical work queue', () => {
 
     await getTechnicalWorkQueue();
 
-    expect(mocks.articleFindMany).toHaveBeenCalledWith(expect.objectContaining({
-      where: expect.objectContaining({ source: { is: { enabled: true, deletedAt: null } } }),
-    }));
-    expect(mocks.eventFindMany).toHaveBeenCalledWith(expect.objectContaining({
-      where: expect.objectContaining({
-        representativeArticle: { is: { source: { is: { enabled: true, deletedAt: null } } } },
-      }),
-    }));
+    for (const query of [mocks.articleFindMany, mocks.eventFindMany]) {
+      const sql = query.mock.calls[0][0];
+      expect(sql).toContain('enabled = 1');
+      expect(sql).toContain('deletedAt IS NULL');
+      expect(sql).toContain('technicalIgnoredAt IS NULL');
+    }
   });
 
   it('AI 服务冷却中的 pending 文章显示为等待，不计为失败', async () => {

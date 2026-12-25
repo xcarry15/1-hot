@@ -27,7 +27,8 @@ vi.mock('@/lib/db', () => ({
     event: { findUnique: mocks.eventFindUnique, update: mocks.eventUpdate },
     pushLog: { findMany: mocks.pushLogFindMany, create: mocks.pushLogCreate },
     pushTarget: { findMany: mocks.pushTargetFindMany, upsert: mocks.pushTargetUpsert },
-    pushDelivery: { findMany: mocks.pushDeliveryFindMany, upsert: mocks.pushDeliveryUpsert, updateMany: mocks.pushDeliveryUpdateMany },
+    $queryRaw: mocks.pushDeliveryFindMany,
+    pushDelivery: { upsert: mocks.pushDeliveryUpsert, updateMany: mocks.pushDeliveryUpdateMany },
     setting: { findUnique: mocks.settingFindUnique },
   },
 }));

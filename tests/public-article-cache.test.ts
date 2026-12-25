@@ -12,7 +12,7 @@ describe('公开缓存的跨模块实例失效', () => {
       value: Promise.resolve({ total: 0, groups: [], displayedArticleCount: 0, displayedDateCount: 0, nextCursor: null, hasMore: false }),
       expiresAt: Date.now() + 30_000,
     });
-    first.publicArticleRevisionCache.set('revision', { value: Promise.resolve({ total: 0, revision: 'test' }), expiresAt: Date.now() + 30_000 });
+    first.revisionEntryFor('revision');
 
     vi.resetModules();
     const second = await import('@/lib/public-article-cache');

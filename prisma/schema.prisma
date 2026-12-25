@@ -169,7 +169,7 @@ model Event {
   candidateAudits       EventClusterAudit[] @relation("CandidateEventAudits")
 
   @@index([status, clusterReviewStatus, lastSeenAt])
-  @@index([publicStatus, firstSeenAt])
+  @@index([publicStatus, publicSortAt])
   @@index([status, publicStatus, publicDateKey, publicSortAt])
   @@index([pushedAt, nextPushRetryAt])
   @@map("events")
@@ -609,4 +609,12 @@ model VisitToolDaily {
   clicks  Int @default(0)
   @@id([dateKey, toolId])
   @@map("visit_tool_daily")
+}
+
+/// 单行失效标记，随公开数据写入自动更新，不参与业务备份和公开指纹。
+model PublicFeedVersion {
+  id      Int    @id
+  version BigInt @default(0)
+
+  @@map("public_feed_version")
 }
