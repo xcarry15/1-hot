@@ -267,10 +267,10 @@ export default function KeywordsTab() {
   ))
 
   const getGroupClassName = (group: KeywordGroup) => {
-    if (group.kind === 'keywords' && group.label === KEYWORD_BLACKLIST_CATEGORY) return 'border-red-300 bg-red-50/70 dark:border-red-900/50 dark:bg-red-950/25'
-    if (group.key === 'dismissed') return 'border-rose-200 bg-rose-50/60 dark:border-rose-900/50 dark:bg-rose-950/20'
-    if (group.kind === 'keywords' && group.label === '提取') return 'border-sky-200 bg-sky-50/60 dark:border-sky-900/50 dark:bg-sky-950/20'
-    if (group.kind === 'keywords' && group.label === 'default') return 'border-amber-200 bg-amber-50/60 dark:border-amber-900/50 dark:bg-amber-950/20'
+    if (group.kind === 'keywords' && group.label === KEYWORD_BLACKLIST_CATEGORY) return 'border-red-300 bg-red-50/70'
+    if (group.key === 'dismissed') return 'border-rose-200 bg-rose-50/60'
+    if (group.kind === 'keywords' && group.label === '提取') return 'border-sky-200 bg-sky-50/60'
+    if (group.kind === 'keywords' && group.label === 'default') return 'border-amber-200 bg-amber-50/60'
     return 'border-border/50 bg-background'
   }
 
@@ -467,7 +467,7 @@ export default function KeywordsTab() {
           </section>
 
           <div className={pendingCandidates.length > 0 ? 'grid min-h-0 gap-1.5 lg:grid-cols-[minmax(260px,300px)_minmax(0,1fr)]' : 'min-h-0'}>
-            {pendingCandidates.length > 0 && <section className="min-w-0 overflow-hidden border border-amber-300 bg-amber-50/50 dark:bg-amber-950/10">
+            {pendingCandidates.length > 0 && <section className="min-w-0 overflow-hidden border border-amber-300 bg-amber-50/50">
               <div className="flex h-7 items-center gap-1.5 border-b border-amber-300 px-1.5">
                 <span className="text-xs font-medium">待确认候选</span>
                 <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">{pendingCandidates.length}</Badge>

@@ -5,13 +5,18 @@ const ADMIN_TOKEN = process.env.API_TOKEN ?? 'ci-only-token';
 
 async function login(page: import('@playwright/test').Page): Promise<void> {
   await page.goto('/admin/login');
+  await expect(page.locator('html')).toHaveCSS('color-scheme', /^(light only|only light)$/);
   await page.getByPlaceholder('API Token').fill(ADMIN_TOKEN);
   await page.getByRole('button', { name: '进入后台' }).click();
   await expect(page).toHaveURL(/\/admin(?:\?|$)/);
 }
 
-test('admin login reaches the protected workbench', async ({ page }) => {
+test('系统深色偏好和旧主题记录不影响登录页与工作台的浅色显示', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.addInitScript(() => localStorage.setItem('theme', 'dark'));
   await login(page);
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  await expect(page.getByRole('button', { name: '切换主题' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: '工作台' })).toBeVisible();
   await expect(page.getByRole('button', { name: '设置' })).toBeVisible();
 });

@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import { Toaster } from "sonner";
-import { ThemeProvider } from "@/components/theme-provider";
 import {
   PUBLIC_BROWSER_SITE_NAME,
   PUBLIC_SITE_DESCRIPTION,
@@ -29,23 +28,21 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="zh-CN" suppressHydrationWarning>
+    <html lang="zh-CN">
       <body
         className="font-sans antialiased bg-background text-foreground"
       >
-        <ThemeProvider>
-          {children}
-          <Toaster
-            position="bottom-right"
-            richColors
-            closeButton
-            // 桌面用默认 offset；移动端避开底部 tab bar (h-16=64px) + 安全区
-            mobileOffset={{ bottom: 'calc(4rem + env(safe-area-inset-bottom) + 0.5rem)' }}
-            toastOptions={{
-              className: 'sm:max-w-sm',
-            }}
-          />
-        </ThemeProvider>
+        {children}
+        <Toaster
+          position="bottom-right"
+          richColors
+          closeButton
+          // 桌面用默认 offset；移动端避开底部 tab bar (h-16=64px) + 安全区
+          mobileOffset={{ bottom: 'calc(4rem + env(safe-area-inset-bottom) + 0.5rem)' }}
+          toastOptions={{
+            className: 'sm:max-w-sm',
+          }}
+        />
       </body>
     </html>
   );

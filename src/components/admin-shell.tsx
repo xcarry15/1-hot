@@ -4,8 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import type { ComponentType } from 'react'
 import dynamic from 'next/dynamic'
 import { useRouter } from 'next/navigation'
-import { useTheme } from '@/components/theme-provider'
-import { Activity, ExternalLink, Settings, Sun, Moon } from 'lucide-react'
+import { Activity, ExternalLink, Settings } from 'lucide-react'
 import { URL_PARAM_DETAIL, URL_PARAM_TAB } from '@/components/crawl-log/constants'
 import {
   fetchWorkQueueSummary,
@@ -60,13 +59,10 @@ function readInitialTab(): TabKey {
 function AdminContent({ initialTab }: { initialTab: TabKey }) {
   const [activeTab, setActiveTab] = useState<TabKey>(initialTab)
   const [visitedTabs, setVisitedTabs] = useState<Set<TabKey>>(() => new Set([initialTab]))
-  const { resolvedTheme, setTheme } = useTheme()
-  const [mounted, setMounted] = useState(false)
   const router = useRouter()
   const [queueCounts, setQueueCounts] = useState({ human: 0, technical: 0 })
 
   useEffect(() => {
-    setMounted(true)
     const syncFromUrl = () => {
       const tab = readInitialTab()
       setVisitedTabs((current) => current.has(tab) ? current : new Set(current).add(tab))
@@ -96,10 +92,6 @@ function AdminContent({ initialTab }: { initialTab: TabKey }) {
       window.removeEventListener('focus', handleFocus)
     }
   }, [refreshQueueCounts])
-
-  const toggleTheme = () => {
-    setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')
-  }
 
   const handleTabChange = (tab: TabKey) => {
     setVisitedTabs((current) => current.has(tab) ? current : new Set(current).add(tab))
@@ -133,7 +125,7 @@ function AdminContent({ initialTab }: { initialTab: TabKey }) {
       <div className="flex min-h-0 flex-1 overflow-hidden">
         <aside className="hidden w-[180px] shrink-0 flex-col border-r border-border/70 bg-background sm:flex">
           <div className="flex items-center gap-2 border-b border-border/70 px-3 py-3.5">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-[6px] bg-primary shadow-[0_0_0_1px_rgba(0,0,0,0.08)] dark:shadow-[0_0_0_1px_rgba(255,255,255,0.08)]">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-[6px] bg-primary shadow-[0_0_0_1px_rgba(0,0,0,0.08)]">
               <img src={logo.src} alt="logo" className="h-full w-full object-cover" />
             </div>
             <div className="min-w-0">
@@ -166,21 +158,11 @@ function AdminContent({ initialTab }: { initialTab: TabKey }) {
           <div className="px-2 py-3 border-t border-border/70">
             <button
               onClick={() => router.push('/')}
-              className={`${SIDEBAR_ACTION_CLASS} mb-2`}
+              className={SIDEBAR_ACTION_CLASS}
             >
               <ExternalLink className="h-[15px] w-[15px] shrink-0" strokeWidth={1.8} />
               <span>返回前台</span>
             </button>
-            {mounted ? (
-              <button
-                onClick={toggleTheme}
-                className={SIDEBAR_ACTION_CLASS}
-                aria-label="切换主题"
-              >
-                {resolvedTheme === 'dark' ? <Sun className="h-[15px] w-[15px] shrink-0" strokeWidth={1.8} /> : <Moon className="h-[15px] w-[15px] shrink-0" strokeWidth={1.8} />}
-                <span>{resolvedTheme === 'dark' ? '亮色模式' : '暗色模式'}</span>
-              </button>
-            ) : <div className="h-9 w-full" />}
             <p className="mt-2 px-2.5 font-mono text-[10px] tracking-[0.08em] text-muted-foreground/70">v{APP_VERSION}</p>
           </div>
         </aside>

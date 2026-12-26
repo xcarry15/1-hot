@@ -542,7 +542,7 @@ export function CrawlTimeCard({
                   <tr key={record.id} className="border-b last:border-0" title={record.error ?? undefined}>
                     <td className="px-1.5 py-1 tabular-nums">{formatRecordTime(record.startedAt)}</td>
                     <td className="px-1.5 py-1">
-                      <Badge variant={record.trigger === 'auto' ? 'secondary' : 'outline'} className={`px-1.5 py-0 text-[10px] ${record.trigger === 'manual' ? 'border-violet-200 text-violet-700 dark:border-violet-800 dark:text-violet-300' : ''}`}>
+                      <Badge variant={record.trigger === 'auto' ? 'secondary' : 'outline'} className={`px-1.5 py-0 text-[10px] ${record.trigger === 'manual' ? 'border-violet-200 text-violet-700' : ''}`}>
                         {crawlTriggerLabel(record.trigger)}
                       </Badge>
                     </td>

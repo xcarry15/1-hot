@@ -170,7 +170,7 @@ export const SourceBlock = memo(function SourceBlock({
     return (
       <div
         key={group}
-        className={`border-t border-dashed ${isBlacklist ? 'bg-red-50/30 dark:bg-red-950/10' : 'bg-muted/20'}`}
+        className={`border-t border-dashed ${isBlacklist ? 'bg-red-50/30' : 'bg-muted/20'}`}
       >
         {renderGroupHeader(group, groupLabel, items.length)}
         {!collapsedArticleGroups.has(group) && (
