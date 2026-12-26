@@ -10,6 +10,7 @@ import { persistArticleKeywordMatch, replaceArticleKeywordHits } from '@/lib/key
 import { assertWorkerCanWrite } from '@/lib/execution-write-guard';
 import { assertNotAborted } from '@/lib/worker-stop';
 import { withTimeout } from '@/lib/shared/async';
+import { withTechnicalStageIgnore } from '@/lib/technical-ignore';
 
 export async function refetchArticle(articleId: string, signal?: AbortSignal) {
   await assertWorkerCanWrite(signal);
@@ -33,6 +34,8 @@ export async function refetchArticle(articleId: string, signal?: AbortSignal) {
       adProbability: true,
       isAd: true,
       eventId: true,
+      technicalIgnoredAt: true,
+      technicalIgnoredStages: true,
     },
   });
   if (!article) return null;
@@ -46,7 +49,7 @@ export async function refetchArticle(articleId: string, signal?: AbortSignal) {
     keywordMatched: false,
     industryTitleMatched: false,
     keywordRetentionReason: '',
-    technicalIgnoredAt: null,
+    ...withTechnicalStageIgnore(article, 'process', false),
     event: { disconnect: true },
     clusterStatus: 'pending',
     clusteredAt: null,

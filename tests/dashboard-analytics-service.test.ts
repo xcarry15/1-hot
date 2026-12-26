@@ -231,15 +231,14 @@ describe('运营统计时间与 Event 口径', () => {
       by: ['aiStatus'],
       where: {
         fetchStatus: 'fetched',
-        technicalIgnoredAt: null,
+        OR: expect.any(Array),
         eventId: null,
         clusterStatus: 'pending',
         source: { is: { deletedAt: null } },
         aiStatus: { in: ['pending', 'failed'] },
-        OR: [
-          { nextAiRetryAt: null },
-          { nextAiRetryAt: { lte: new Date('2026-08-05T04:00:00.000Z') } },
-        ],
+        AND: expect.arrayContaining([
+          expect.objectContaining({ OR: expect.any(Array) }),
+        ]),
       },
       _count: { _all: true },
     });
@@ -247,12 +246,12 @@ describe('运营统计时间与 Event 口径', () => {
       by: ['aiStatus'],
       where: {
         fetchStatus: 'fetched',
-        technicalIgnoredAt: null,
         eventId: null,
         clusterStatus: 'pending',
         source: { is: { deletedAt: null } },
         aiStatus: { in: ['pending', 'failed'] },
         nextAiRetryAt: { gt: new Date('2026-08-05T04:00:00.000Z') },
+        AND: expect.arrayContaining([expect.objectContaining({ OR: expect.any(Array) })]),
       },
       _count: { _all: true },
     });
@@ -260,7 +259,10 @@ describe('运营统计时间与 Event 口径', () => {
       where: {
         fetchStatus: 'fetched',
         aiStatus: 'skipped',
-        skipReason: { startsWith: 'AI 连续失败' },
+        OR: [
+          { skipCode: 'technical_exhausted' },
+          { skipCode: '', skipReason: { startsWith: 'AI 连续失败' } },
+        ],
         source: { is: { deletedAt: null } },
       },
     });

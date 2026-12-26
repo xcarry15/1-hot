@@ -204,6 +204,8 @@ export function withRunningOverlay(
  * 列表用的 skipReason 派生——把 aiStatus=skipped 翻译为可显示原因。
  * 仅在 status route 的最终组装里调用，不属于核心投影规则。
  */
+import { resolveSkipCode, SKIP_CODES, isTechnicalSkip as isTechnicalSkipInput } from '@/lib/article-skip-reason';
+
 export type BusinessSkipReason = '软文' | '无价值';
 
 /**
@@ -221,7 +223,11 @@ export function normalizeBusinessSkipReason(
 export function getBusinessSkipLabel(
   reason: string | null | undefined,
   isAd = false,
+  skipCode?: string | null,
 ): BusinessSkipReason | null {
+  const code = resolveSkipCode({ skipCode, skipReason: reason, isAd });
+  if (code === SKIP_CODES.ad) return '软文';
+  if (code === SKIP_CODES.noValue) return '无价值';
   const normalized = normalizeBusinessSkipReason(reason, isAd);
   return isBusinessSkipReason(normalized) ? normalized : null;
 }
@@ -230,9 +236,15 @@ export function deriveSkipReason(article: {
   aiStatus: string;
   skipReason: string | null;
   summary: string;
+  skipCode?: string | null;
   isAd?: boolean;
 }): string | undefined {
   if (article.aiStatus === 'skipped') {
+    const code = resolveSkipCode(article);
+    if (code === SKIP_CODES.technicalExhausted) return article.skipReason || 'AI 连续失败，已放弃';
+    if (code === SKIP_CODES.contentShort) return article.skipReason || '内容不足';
+    if (code === SKIP_CODES.ad) return '软文';
+    if (code === SKIP_CODES.noValue) return '无价值';
     return normalizeBusinessSkipReason(
       article.skipReason || article.summary || '内容不足',
       article.isAd,
@@ -246,7 +258,7 @@ export function isBusinessSkipReason(reason: string | null | undefined): reason 
   return reason === '无价值' || reason === '软文';
 }
 
-export function isTechnicalSkipReason(reason: string | null | undefined): boolean {
-  if (!reason) return false;
-  return reason.startsWith('内容不足') || reason.startsWith('AI 连续失败');
+export function isTechnicalSkipReason(reason: string | null | undefined, skipCode?: string | null): boolean {
+  // 内容不足属于业务内容门槛，不再算技术异常；旧行仍由 stable code/前缀兼容读取。
+  return isTechnicalSkipInput({ skipCode, skipReason: reason });
 }

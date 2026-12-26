@@ -80,9 +80,10 @@ export interface BrandCandidateDto {
 
 export interface EventPushTargetStateDto {
   webhookRemark: string;
-  latestStatus: 'success' | 'failure' | 'never_attempted' | 'unknown';
+  latestStatus: 'success' | 'failure' | 'never_attempted' | 'unknown' | 'sending';
   latestCreatedAt: string | null;
   latestError: string | null;
+  latestRepresentativeArticleId?: string | null;
 }
 
 export interface EventDetailDto {
@@ -97,6 +98,7 @@ export interface EventDetailDto {
   publicStatus: string;
   firstSeenAt: string;
   lastSeenAt: string;
+  recommendedCandidateEventId?: string | null;
   pushTargetStates: EventPushTargetStateDto[];
   audits: EventAuditDto[];
   articles: EventArticleDto[];

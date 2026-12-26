@@ -47,6 +47,7 @@ export interface ArticleWorkflowState {
   aiStatus: string
   clusterStatus: string
   skipReason?: string | null
+  skipCode?: string | null
   nextFetchRetryAt?: Date | null
   nextAiRetryAt?: Date | null
   nextClusterRetryAt?: Date | null
@@ -72,9 +73,12 @@ export function isAiRetryDue(
     && state.nextAiRetryAt.getTime() <= now.getTime()
 }
 
-export function isTechnicalAiFailure(state: Pick<ArticleWorkflowState, 'aiStatus' | 'skipReason'>): boolean {
-  return state.aiStatus === 'failed'
-    || (state.aiStatus === 'skipped' && state.skipReason?.startsWith('AI 连续失败') === true)
+export function isTechnicalAiFailure(state: Pick<ArticleWorkflowState, 'aiStatus' | 'skipReason' | 'skipCode'>): boolean {
+  if (state.aiStatus === 'failed') return true;
+  if (state.aiStatus !== 'skipped') return false;
+  if (state.skipCode) return state.skipCode === 'technical_exhausted';
+  // 旧行兼容：新写入始终带 skipCode。
+  return state.skipReason?.startsWith('AI 连续失败') === true;
 }
 
 /** 只表达可恢复的技术异常，不包含正常业务跳过。 */

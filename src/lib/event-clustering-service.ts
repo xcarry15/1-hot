@@ -138,7 +138,7 @@ export async function findRecentPushedEventDuplicate(articleId: string, eventId:
       createdAt: true,
     },
   });
-  if (!article) return null;
+  if (!article || !article.createdAt) return null;
   const cutoff = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000);
   const baseWhere = {
       id: { not: eventId },

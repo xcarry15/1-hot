@@ -1,0 +1,5 @@
+ALTER TABLE "events" ADD COLUMN "pushOverrideReason" TEXT NOT NULL DEFAULT '';
+ALTER TABLE "events" ADD COLUMN "pushOverrideBy" TEXT NOT NULL DEFAULT '';
+ALTER TABLE "events" ADD COLUMN "pushOverrideAt" DATETIME;
+ALTER TABLE "push_logs" ADD COLUMN "mode" TEXT NOT NULL DEFAULT '';
+ALTER TABLE "push_logs" ADD COLUMN "overrideReason" TEXT NOT NULL DEFAULT '';

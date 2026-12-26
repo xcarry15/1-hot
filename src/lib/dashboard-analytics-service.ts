@@ -3,6 +3,8 @@ import type { JobStatus, Prisma } from '@prisma/client';
 import { getPublicDateKey } from '@/lib/shared/public-date';
 import { getAIInvocationStats } from '@/lib/ai-invocation-service';
 import { getBusinessSkipLabel } from '@/lib/article-pipeline-status';
+import { technicalSkipWhere } from '@/lib/article-skip-reason';
+import { notIgnoredForTechnicalStage } from '@/lib/technical-ignore';
 
 export type DashboardAnalyticsRange = 'all' | 'today' | '3d' | '7d' | '30d';
 
@@ -271,7 +273,16 @@ function parsePayloadSourceIds(payload: Record<string, unknown>): string[] {
  * 数据源筛选的语义是“本任务是否会采集此源”。full 且未跳过 collect 的任务会覆盖
  * 所有启用源，不能因为 payload 没有单个 sourceId 就从历史中消失。
  */
-function jobCollectsSource(job: { type: string }, payload: Record<string, unknown>, sourceId: string): boolean {
+function jobCollectsSource(
+  job: { type: string },
+  payload: Record<string, unknown>,
+  sourceId: string,
+  result?: Record<string, unknown>,
+): boolean {
+  if (result && Array.isArray(result.sourceIds)) {
+    const runtimeIds = result.sourceIds.filter((value): value is string => typeof value === 'string');
+    return runtimeIds.includes(sourceId);
+  }
   const payloadSourceIds = parsePayloadSourceIds(payload);
   if (payloadSourceIds.length > 0) return payloadSourceIds.includes(sourceId);
   return job.type === 'full' && payload.skipCollect !== true;
@@ -329,11 +340,11 @@ async function buildDashboardAnalytics(
   const currentAiQueueBaseWhere: Prisma.ArticleWhereInput = {
     aiStatus: { in: ['pending', 'failed'] },
     fetchStatus: 'fetched',
-    technicalIgnoredAt: null,
     eventId: null,
     clusterStatus: 'pending',
     source: { is: { deletedAt: null } },
     ...sourceFilter,
+    AND: [notIgnoredForTechnicalStage('ai')],
   };
   const currentAiStatsAt = new Date();
   const currentAiReadyWhere: Prisma.ArticleWhereInput = {
@@ -354,6 +365,7 @@ async function buildDashboardAnalytics(
         select: { type: true, result: true, status: true },
       });
 
+  const pushLogModel = (db as unknown as { pushLog?: { findMany?: (args: unknown) => Promise<Array<{ eventId: string; sourceId: string | null }>> } }).pushLog;
   const [
     sources,
     articles,
@@ -361,6 +373,7 @@ async function buildDashboardAnalytics(
     fetchLogs,
     interactionBySource,
     eventActivities,
+    pushSuccessLogs,
     aiInvocations,
     aiJobHistory,
     currentAiReadyByStatus,
@@ -381,6 +394,7 @@ async function buildDashboardAnalytics(
         fetchStatus: true,
         aiStatus: true,
         skipReason: true,
+        skipCode: true,
         aiSnapshot: true,
         score: true,
         isAd: true,
@@ -433,6 +447,12 @@ async function buildDashboardAnalytics(
         },
       },
     }),
+    typeof pushLogModel?.findMany === 'function'
+      ? pushLogModel.findMany({
+          where: { status: 'success', createdAt: timeWhere, sourceId: { not: null } },
+          select: { eventId: true, sourceId: true },
+        }).catch(() => [])
+      : Promise.resolve([] as Array<{ eventId: string; sourceId: string | null }>),
     getAIInvocationStats(window.startAt, window.endAt, sourceId),
     aiJobHistoryPromise,
     db.article.groupBy({
@@ -449,7 +469,7 @@ async function buildDashboardAnalytics(
       where: {
         fetchStatus: 'fetched',
         aiStatus: 'skipped',
-        skipReason: { startsWith: 'AI 连续失败' },
+        ...technicalSkipWhere(),
         source: { is: { deletedAt: null } },
         ...sourceFilter,
       },
@@ -517,7 +537,7 @@ async function buildDashboardAnalytics(
     }
 
     const businessSkipAnalyzed = row.aiStatus === 'skipped'
-      && getBusinessSkipLabel(row.skipReason, row.isAd) !== null
+      && getBusinessSkipLabel(row.skipReason, row.isAd, row.skipCode) !== null
       && row.aiSnapshot !== '{}';
     const isAnalyzed = row.fetchStatus === 'fetched'
       && (row.aiStatus === 'done' || businessSkipAnalyzed);
@@ -566,8 +586,21 @@ async function buildDashboardAnalytics(
     source.originalClicks += row._sum.originalClickCount ?? 0;
   }
 
-  // 推送是 Event 级动作；按 pushedAt 统计，避免“旧文章今天被推送”落到其入库日。
+  // 推送是 Event 级动作；优先按 PushLog 发送时来源快照归因，历史无快照才回退当前代表来源。
+  const loggedEventIds = new Set<string>();
+  const countedPushPairs = new Set<string>();
+  for (const log of pushSuccessLogs as Array<{ eventId: string; sourceId: string | null }>) {
+    if (!log.sourceId) continue;
+    loggedEventIds.add(log.eventId);
+    const pair = `${log.eventId}:${log.sourceId}`;
+    if (countedPushPairs.has(pair)) continue;
+    countedPushPairs.add(pair);
+    const source = getSourceStats(log.sourceId);
+    if (!source) continue;
+    source.pushed += 1;
+  }
   for (const event of eventActivities) {
+    if (loggedEventIds.has(event.id)) continue;
     const representative = event.representativeArticle;
     if (!representative) continue;
     const source = getSourceStats(representative.sourceId);
@@ -599,7 +632,8 @@ async function buildDashboardAnalytics(
       const payload = parseRecord(job.payload);
       const payloadSourceIds = parsePayloadSourceIds(payload);
       const payloadSourceId = payloadSourceIds.length === 1 ? payloadSourceIds[0] : null;
-      if (crawlFilters.sourceId && !jobCollectsSource(job, payload, crawlFilters.sourceId)) return [];
+      const parsedResult = parseRecord(job.result);
+      if (crawlFilters.sourceId && !jobCollectsSource(job, payload, crawlFilters.sourceId, parsedResult)) return [];
       const startedAt = job.startedAt ?? job.createdAt;
       const completedAt = job.completedAt ?? (job.status === 'running' ? null : job.updatedAt);
       const durationEnd = completedAt ?? new Date();

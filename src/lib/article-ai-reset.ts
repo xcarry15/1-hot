@@ -1,4 +1,4 @@
-import { refreshEventPublicPublication } from '@/lib/public-publication-service';
+import { refreshEventPublicPublication, refreshPublicPublication } from '@/lib/public-publication-service';
 import type { Prisma } from '@prisma/client';
 import { MANUAL_OVERRIDE_FIELDS, parseManualOverrides } from '@/lib/shared/article-calibration';
 import { recalculateEventsInTransaction } from '@/lib/event-service';
@@ -50,8 +50,6 @@ export function buildAiResetData(options: { preserveManualOverrides?: boolean } 
       aiConfidence: null,
       isAd: false,
       aiSnapshot: '{}',
-      manualOverrides: '[]',
-      manualCorrectedAt: null,
     }),
     scorePolicyVersion: '',
     aiModel: '',
@@ -62,6 +60,10 @@ export function buildAiResetData(options: { preserveManualOverrides?: boolean } 
     aiRetryCount: 0,
     nextAiRetryAt: null,
     skipReason: null,
+    skipCode: '',
+    lowConfidenceReviewStatus: 'pending',
+    lowConfidenceReviewedAt: null,
+    lowConfidenceReviewedBy: '',
   };
 }
 
@@ -124,12 +126,9 @@ export async function resetArticleAiAndEventState(
       data: {
         ...buildAiResetDataForArticle(article),
         event: { disconnect: true },
-        publicStatus: 'unpublished',
-        publicPublishedAt: null,
-        publicRevokedAt: null,
-        publicContentUpdatedAt: null,
-        publicPublicationEvaluatedAt: new Date(),
-        publicPublicationReason: 'not-event-representative',
+        lowConfidenceReviewStatus: 'pending',
+        lowConfidenceReviewedAt: null,
+        lowConfidenceReviewedBy: '',
         clusterStatus: 'pending',
         clusteredAt: null,
         clusterError: null,
@@ -144,4 +143,5 @@ export async function resetArticleAiAndEventState(
     .filter((id): id is string => Boolean(id)))];
   await recalculateEventsInTransaction(tx, eventIds);
   for (const eventId of eventIds) await refreshEventPublicPublication(eventId, tx);
+  for (const article of articles) await refreshPublicPublication(article.id, tx);
 }

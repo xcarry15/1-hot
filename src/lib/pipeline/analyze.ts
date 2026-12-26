@@ -17,6 +17,7 @@ import { AUTOMATIC_ARTICLE_SOURCE_FILTER } from '@/lib/pipeline/eligibility';
 import type { Prisma } from '@prisma/client';
 import { db } from '@/lib/db';
 import { aiProcessSelect, processWithAI, toAiProcessArticle } from '@/lib/ai';
+import { SKIP_CODES } from '@/lib/article-skip-reason';
 import { AI_MODEL_TIMEOUT_MS } from '@/lib/ai-client';
 import { abortableDelay, withTimeout } from '@/lib/shared/async';
 import { AI_PROVIDERS, isAIProviderId, providerSettingKey, requiresConservativeAIRequests } from '@/contracts/ai-provider';
@@ -25,6 +26,7 @@ import { JobLeaseLostError } from '@/lib/job-context';
 import { getSetting, SETTING_KEYS } from '@/lib/settings';
 import { AI_PROVIDER_RETRY_DELAY_MS, AI_RATE_LIMIT_RETRY_DELAY_MS } from '@/lib/ai-provider-backoff';
 import { summarizeAIError } from '@/lib/ai-error';
+import { notIgnoredForTechnicalStage } from '@/lib/technical-ignore';
 import {
   advanceJobProgress,
   startJobStage,
@@ -62,9 +64,9 @@ export async function analyzeAllPending(signal?: AbortSignal, jobId?: string, fo
     ...AUTOMATIC_ARTICLE_SOURCE_FILTER,
     aiStatus: { in: ['pending', 'failed'] },
     fetchStatus: 'fetched',
-    technicalIgnoredAt: null,
     eventId: null,
     clusterStatus: 'pending',
+    AND: [notIgnoredForTechnicalStage('ai')],
   };
   const retryWindow: Prisma.ArticleWhereInput = {
       OR: [
@@ -155,6 +157,7 @@ export async function analyzeAllPending(signal?: AbortSignal, jobId?: string, fo
                     aiRetryCount: retryCount,
                     nextAiRetryAt: null,
                     skipReason: `AI 连续失败 ${retryCount} 次，已放弃`,
+                    skipCode: SKIP_CODES.technicalExhausted,
                   }
                 : {
                     aiStatus: 'failed',

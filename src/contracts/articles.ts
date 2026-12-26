@@ -45,6 +45,8 @@ export const ARTICLE_LIST_SELECT = {
   aiStatus: true,
   fetchStatus: true,
   skipReason: true,
+  skipCode: true,
+  lowConfidenceReviewStatus: true,
   isAd: true,
   publicOverride: true,
   publicStatus: true,
@@ -115,6 +117,8 @@ export interface ArticleListFieldsDto {
   aiStatus: string;
   fetchStatus: string;
   skipReason: string | null;
+  skipCode: string;
+  lowConfidenceReviewStatus: string;
   isAd: boolean;
   publicOverride: string;
   publicStatus: string;
@@ -169,6 +173,11 @@ export interface ArticlePushLogDto {
   /** 仅供人工区分目标，永不返回可投递的完整 URL。 */
   webhookTarget: string;
   webhookRemark: string;
+  eventId?: string;
+  sourceId?: string | null;
+  articleTitle?: string;
+  articleUrl?: string;
+  mode?: string;
   createdAt: string;
 }
 
@@ -242,6 +251,11 @@ export interface ArticlePushLogRecord {
   retryCount: number;
   webhookTarget: string;
   webhookRemark: string;
+  eventId?: string;
+  sourceId?: string | null;
+  articleTitle?: string;
+  articleUrl?: string;
+  mode?: string;
   createdAt: DateValue;
 }
 
@@ -290,6 +304,8 @@ function serializeArticleListFields(
     aiStatus: article.aiStatus,
     fetchStatus: article.fetchStatus,
     skipReason: article.skipReason,
+    skipCode: article.skipCode ?? '',
+    lowConfidenceReviewStatus: article.lowConfidenceReviewStatus ?? 'pending',
     isAd: article.isAd,
     publicOverride: article.publicOverride,
     publicStatus: article.publicStatus,
@@ -342,6 +358,11 @@ export function serializeArticleDetail(article: ArticleDetailRecord): ArticleDet
       retryCount: log.retryCount,
       webhookTarget: log.webhookTarget,
       webhookRemark: log.webhookRemark,
+      eventId: log.eventId,
+      sourceId: log.sourceId ?? null,
+      articleTitle: log.articleTitle ?? '',
+      articleUrl: log.articleUrl ?? '',
+      mode: log.mode ?? '',
       createdAt: toRequiredIso(log.createdAt),
     })),
   };

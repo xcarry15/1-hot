@@ -25,8 +25,9 @@ describe('public-publication-service', () => {
       status: 'active',
       representativeArticleId: 'a1',
       clusterReviewStatus: 'confirmed',
-      publicStatus: 'unpublished',
-      publicPublishedAt: null,
+      publicStatus: 'published',
+      publicPublishedAt: new Date('2026-07-15T00:00:00.000Z'),
+      publicRevokedAt: null,
       firstSeenAt: new Date('2026-07-15T00:00:00.000Z'),
     });
     mocks.event.update.mockResolvedValue({});

@@ -6,6 +6,7 @@ import { clusterArticle, markClusterFailure } from '@/lib/event-clustering-servi
 import { repairDirtyEvents } from '@/lib/event/event-consistency-service';
 import { advanceJobProgress, startJobStage } from '@/lib/job-progress';
 import { assertWorkerCanWrite } from '@/lib/execution-write-guard';
+import { notIgnoredForTechnicalStage } from '@/lib/technical-ignore';
 
 const MAX_CLUSTER_BATCH = 200;
 
@@ -14,9 +15,9 @@ export function buildClusterPendingWhere(now = new Date(), forceRetry = false): 
     ...AUTOMATIC_ARTICLE_SOURCE_FILTER,
     fetchStatus: 'fetched',
     aiStatus: 'done',
-    technicalIgnoredAt: null,
     eventId: null,
     AND: [
+      notIgnoredForTechnicalStage('cluster'),
       {
         OR: [
           { clusterStatus: 'pending' },

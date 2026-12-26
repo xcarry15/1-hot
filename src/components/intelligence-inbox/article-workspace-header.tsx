@@ -49,7 +49,7 @@ export const ArticleWorkspaceHeader = memo(function ArticleWorkspaceHeader({
   const processingFailed = detail.fetchStatus === 'failed'
     || detail.aiStatus === 'failed'
     || detail.clusterStatus === 'failed';
-  const businessSkipLabel = getBusinessSkipLabel(detail.skipReason, detail.isAd);
+  const businessSkipLabel = getBusinessSkipLabel(detail.skipReason, detail.isAd, detail.skipCode);
   const displaySkipReason = businessSkipLabel ?? detail.skipReason;
   const issueMessages = [
     detail.fetchError ? ['正文处理', detail.fetchError] : null,

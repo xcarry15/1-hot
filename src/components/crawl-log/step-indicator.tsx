@@ -124,23 +124,27 @@ export function StepIndicator({
  * Map the article's free-form `summary` (used as skipReason) to a short
  * pill label. New skip reasons should add a case here when introduced.
  */
-function shortSkipLabel(reason: string): string {
+function shortSkipLabel(reason: string, skipCode?: string): string {
+  if (skipCode === 'technical_exhausted') return 'AI 失败'
+  if (skipCode === 'content_short') return '内容不足'
+  if (skipCode === 'ad') return '软文'
+  if (skipCode === 'no_value') return '无价值'
   if (reason.startsWith('[AI 处理失败]')) return 'AI 失败'
-  if (reason === '内容不足') return '内容不足'
+  if (reason.startsWith('内容不足')) return '内容不足'
   if (reason === '软文') return '软文'
   if (reason === '无价值') return '无价值'
   // 未知形态：截断防溢出。
   return reason.length > 8 ? `${reason.slice(0, 8)}…` : reason
 }
 
-export function SkipBadge({ reason }: { reason: string }) {
-  const isBusinessSkip = isBusinessSkipReason(reason)
+export function SkipBadge({ reason, skipCode }: { reason: string; skipCode?: string }) {
+  const isBusinessSkip = skipCode === 'ad' || skipCode === 'no_value' || (!skipCode && isBusinessSkipReason(reason))
   return (
     <span
       className={`max-w-[120px] shrink-0 truncate px-1.5 py-0.5 text-xs font-medium text-white ${isBusinessSkip ? 'bg-slate-600' : 'bg-red-600'}`}
       title={reason}
     >
-      {shortSkipLabel(reason)}
+      {shortSkipLabel(reason, skipCode)}
     </span>
   )
 }

@@ -300,8 +300,8 @@ describe('business skip labels', () => {
 });
 
 describe('isTechnicalSkipReason', () => {
-  it('只把内容不足和 AI 重试耗尽视为技术异常', () => {
-    expect(isTechnicalSkipReason('内容不足（< 80 字符）')).toBe(true);
+  it('只把 AI 重试耗尽视为技术异常（内容不足归业务内容门槛）', () => {
+    expect(isTechnicalSkipReason('内容不足（< 80 字符）')).toBe(false);
     expect(isTechnicalSkipReason('AI 连续失败 5 次，已放弃')).toBe(true);
     expect(isTechnicalSkipReason('无价值')).toBe(false);
   });

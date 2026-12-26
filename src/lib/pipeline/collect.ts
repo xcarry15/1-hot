@@ -20,6 +20,8 @@ import {
   startJobStage,
 } from '@/lib/job-progress';
 import { recordDiscardedItem } from '@/lib/pipeline/discarded-items';
+import { updateArticlePublicationMetadata } from '@/lib/article-metadata-service';
+import { recordArticleDiscovery } from '@/lib/pipeline/article-discovery';
 import { recordFailure, restoreBreakerIfElapsed } from '@/lib/pipeline/source-health';
 import { enrichDetailPublishedAt, sourceNeedsDetailPublishedAt } from '@/lib/parser-html';
 import type { CrawlItem, CrawlResult } from '@/contracts/crawl';
@@ -28,9 +30,9 @@ import type { Article, Source } from '@prisma/client';
 const CRAWL_SOURCE_TIMEOUT_MS = 60_000;
 const COLLECT_CONCURRENCY = 4;
 
-type ExistingCollectedArticle = Pick<Article, 'id' | 'url' | 'title' | 'publishedAt' | 'fetchStatus'>;
+type ExistingCollectedArticle = Pick<Article, 'id' | 'url' | 'title' | 'publishedAt' | 'fetchStatus' | 'sourceId' | 'eventId'>;
 const existingCollectedArticleSelect = {
-  id: true, url: true, title: true, publishedAt: true, fetchStatus: true,
+  id: true, url: true, title: true, publishedAt: true, fetchStatus: true, sourceId: true, eventId: true,
 } as const;
 
 function sourceHostname(url: string): string {
@@ -75,21 +77,21 @@ export async function collectItem(
   if (existing) {
     // 同 URL 视为同一篇文章：采集阶段绝不因列表标题/日期变化重跑详情、AI 或聚类。
     // 重新抓取只能由失败重试或管理员显式操作触发，避免常规采集反复消耗资源。
-    const titleChanged = existing.title !== item.title;
+    await recordArticleDiscovery(existing.id, sourceId);
+    const sameOwner = !existing.sourceId || existing.sourceId === sourceId;
+    const titleChanged = sameOwner && existing.title !== item.title;
     const nextPublishedAt = item.publishedAt ? parseChineseDate(item.publishedAt) : undefined;
     // 抓取完成后的已有时间由详情阶段维护，列表元数据不能将它降级为日期。
-    const publishedAtChanged = (existing.fetchStatus !== 'fetched' || existing.publishedAt === null)
+    const publishedAtChanged = sameOwner
+      && (existing.fetchStatus !== 'fetched' || existing.publishedAt === null)
       && nextPublishedAt !== undefined
       && existing.publishedAt?.getTime() !== nextPublishedAt.getTime();
     if (titleChanged || publishedAtChanged) {
       await assertWorkerCanWrite(signal);
-      await db.article.update({
-        where: { id: existing.id },
-        data: {
-          ...(titleChanged ? { title: item.title } : {}),
-          ...(publishedAtChanged ? { publishedAt: nextPublishedAt } : {}),
-        },
-      });
+      await updateArticlePublicationMetadata(existing.id, {
+        ...(titleChanged ? { title: item.title } : {}),
+        ...(publishedAtChanged ? { publishedAt: nextPublishedAt } : {}),
+      }, { eventId: existing.eventId ?? null });
       console.log(`[dedup] URL exact match, metadata updated: "${item.title}"`);
     } else {
       console.log(`[dedup] URL exact match, skipped: "${item.title}"`);
@@ -161,7 +163,7 @@ export async function collectItem(
 
   try {
     await assertWorkerCanWrite(signal);
-    await db.article.create({
+    const created = await db.article.create({
       data: {
         sourceId,
         url: normalizedUrl,
@@ -176,6 +178,7 @@ export async function collectItem(
         publishedAt: item.publishedAt ? parseChineseDate(item.publishedAt) : undefined,
       },
     });
+    if (created?.id) await recordArticleDiscovery(created.id, sourceId);
     return 'created';
   } catch (err: unknown) {
     // P2002: 极少见 — 常规竞态已由 Step 1 URL 去重消除；极端并发下仍可能触发。
@@ -185,6 +188,12 @@ export async function collectItem(
     if (err && typeof err === 'object' && 'code' in err && (err as { code: string }).code === 'P2002') {
       console.log(`[collectItem] P2002 race for url=${normalizedUrl} — treating as dedup hit`);
       await assertWorkerCanWrite(signal);
+      try {
+        const concurrent = await db.article.findUnique({ where: { url: normalizedUrl }, select: { id: true } });
+        if (concurrent?.id) await recordArticleDiscovery(concurrent.id, sourceId);
+      } catch (discoveryError) {
+        console.error('[collectItem] P2002 discovery record failed:', discoveryError);
+      }
       await recordDiscardedItem({
         sourceId,
         title: item.title,
@@ -233,7 +242,6 @@ async function reclaimArticlesFromDeletedSource(source: Source, signal?: AbortSi
       fetchError: null,
       fetchRetryCount: 0,
       nextFetchRetryAt: null,
-      technicalIgnoredAt: null,
       rawContent: '',
       cleanContent: '',
       articleBody: '',
@@ -243,12 +251,29 @@ async function reclaimArticlesFromDeletedSource(source: Source, signal?: AbortSi
 
   // 已完成文章无需重跑，仍需归属到当前启用来源，才能在工作台正常显示。
   await assertWorkerCanWrite(signal);
+  const affectedBefore = await db.article.findMany({
+    where: { sourceId: { in: deletedSources.map((item) => item.id) } },
+    select: { id: true, eventId: true },
+  });
+  const affectedEventIds = [...new Set(affectedBefore.flatMap((article) => article.eventId ? [article.eventId] : []))];
   await db.article.updateMany({
     where: {
       sourceId: { in: deletedSources.map((item) => item.id) },
     },
     data: { sourceId: source.id },
   });
+  if (affectedEventIds.length > 0) {
+    const { recalculateEventsInTransaction } = await import('@/lib/event-service');
+    const { refreshEventPublicPublication } = await import('@/lib/public-publication-service');
+    await db.$transaction(async (tx) => {
+      await recalculateEventsInTransaction(tx, affectedEventIds);
+      for (const eventId of affectedEventIds) await refreshEventPublicPublication(eventId, tx);
+    }, { maxWait: 10_000, timeout: 10_000 });
+  }
+  if (affectedBefore.length > 0) {
+    const { invalidatePublicArticleCache } = await import('@/lib/public-article-cache');
+    invalidatePublicArticleCache();
+  }
 
   if (result.count > 0) {
     console.log(`[collect] reclaimed ${result.count} pending article(s) from deleted source(s) for ${source.name}`);

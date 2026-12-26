@@ -12,9 +12,20 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     const body = await request.json().catch(() => ({}));
     const mode = body.mode === 'repush' ? 'repush' : body.mode === 'manual' ? 'manual' : null;
     if (!mode) return NextResponse.json({ error: '推送模式无效' }, { status: 400 });
+    const confirmRisk = body.confirmRisk === true;
+    const confirmUnknown = body.confirmUnknown === true;
+    const error = mode === 'repush' && !confirmRisk
+      ? '完整重新推送会再次发送已成功目标，需要显式确认'
+        : null;
+    if (error) return NextResponse.json({ error }, { status: 400 });
     const result = await runExclusiveMutation(
       mode === 'repush' ? '完整重新推送事件' : '人工强制推送事件',
-      () => pushEventToFeishu(id, mode === 'repush' ? 'repush_all' : 'manual_force'),
+      () => pushEventToFeishu(id, mode === 'repush' ? 'repush_all' : 'manual_force', undefined, {
+        confirmRisk,
+        confirmUnknown,
+        actor: 'admin',
+        reason: mode === 'repush' ? 'manual_repush_all' : 'manual_force_push',
+      }),
     );
     return NextResponse.json(result, { status: result.status === 'failed' ? 409 : 200 });
   } catch (error) {

@@ -62,7 +62,8 @@ model Article {
   fetchError                   String? // 最近一次正文抓取失败原因；成功抓取时清空
   fetchRetryCount              Int         @default(0) // 正文处理连续失败次数；达到 5 次后停止自动重试
   nextFetchRetryAt             DateTime? // 正文处理失败后的下次自动重试时间
-  technicalIgnoredAt           DateTime? // 管理员忽略技术异常后，不再计入任务中心待办
+  technicalIgnoredAt           DateTime? // 任一阶段被忽略的聚合时间；兼容旧查询
+  technicalIgnoredStages       String    @default("") // 形如 |process|ai|cluster|push|，按阶段忽略互不影响
   articleBody                  String      @default("") // 已从 rawContent 提取的正文（缓存，避免每次 AI 重新 extractArticleBody）
   // AI fields
   relevance                    Int         @default(0) // 0-100，与连锁消费行业的相关度
@@ -79,6 +80,9 @@ model Article {
   rawScore                     Int? // 应用广告规则前的确定性加权分
   adProbability                Int? // 0-100，AI 对广告/软文的概率判断
   aiConfidence                 Int? // 0-100，AI 对整篇结构化分析的证据充分度
+  lowConfidenceReviewStatus    String  @default("pending") // pending, confirmed, ignored；低置信人工处置，独立于聚类复核
+  lowConfidenceReviewedAt      DateTime?
+  lowConfidenceReviewedBy      String  @default("")
   scorePolicyVersion           String      @default("") // 本次最终分使用的策略快照标识
   aiModel                      String      @default("") // 生成原始特征的模型
   aiProvider                   String      @default("") // 生成原始特征的 Provider
@@ -90,7 +94,8 @@ model Article {
   aiSnapshot                   String      @default("{}") // 最近一次 AI 原始结构化结果；人工修改不覆盖此快照
   manualOverrides              String      @default("[]") // JSON string[]；记录当前由人工覆盖的字段
   manualCorrectedAt            DateTime?
-  skipReason                   String? // 跳过原因（dedup 命中 / 内容不足等）。与 summary 解耦：summary 保留 AI 洞察不被覆盖
+  skipReason                   String? // 跳过原因（展示文本）。与 summary 解耦：summary 保留 AI 洞察不被覆盖
+  skipCode                     String  @default("") // 稳定结果码：technical_exhausted / content_short / ad / no_value
   aiRetryCount                 Int         @default(0) // AI 失败累计重试次数；≥5 次标 skipped 放弃（防 provider 故障持续烧 token）
   nextAiRetryAt                DateTime? // AI 失败后的下次允许重试时间（指数退避：2^n 分钟，上限 6h）
   isAd                         Boolean     @default(false) // AI 判定为软文/广告时为 true（分数会被 clamp 到 0-34，标题加 [软文] 标记）
@@ -139,6 +144,7 @@ model Event {
   status                  String    @default("active") // active, merged
   clusterReviewStatus     String    @default("confirmed") // confirmed, pending；待复核成员存在时整个 Event 不得公开/推送
   mergedIntoId            String?
+  archivedAt              DateTime?
   representativeArticleId String?   @unique
   representativeManual    Boolean   @default(false)
   firstSeenAt             DateTime
@@ -154,7 +160,13 @@ model Event {
   viewCount               Int       @default(0)
   originalClickCount      Int       @default(0)
   nextPushRetryAt         DateTime?
-  pushRetryCount          Int       @default(0) // 连续批次投递失败次数；达到 5 次后停止自动重试
+  pushRetryCount          Int       @default(0) // 真实投递失败次数；达到 5 次后停止自动重试
+  pushBlockedReason       String    @default("") // duplicate / unknown_result / manual；人工阻断与真实失败计数分离
+  pushBlockedAt           DateTime?
+  pushBlockedBy           String    @default("")
+  pushOverrideReason      String    @default("")
+  pushOverrideBy          String    @default("")
+  pushOverrideAt          DateTime?
   createdAt               DateTime  @default(now())
   updatedAt               DateTime  @updatedAt
 
@@ -214,6 +226,51 @@ model EventClusterAudit {
   @@index([articleId, createdAt])
   @@index([assignedEventId, createdAt])
   @@map("event_cluster_audits")
+}
+
+/// 人工复核动作的最小审计：低置信处置与聚类复核各自独立。
+model ArticleReviewAudit {
+  id        String   @id @default(cuid())
+  articleId String
+  kind      String // low_confidence | cluster_review
+  action    String // confirm | ignore | confirm_independent | confirm_existing | reset
+  actor     String   @default("admin")
+  detail    String   @default("{}")
+  createdAt DateTime @default(now())
+
+  @@index([articleId, createdAt])
+  @@index([kind, createdAt])
+  @@map("article_review_audits")
+}
+
+/// 同 URL 被多个来源发现时的最小发现事实；规范归属仍保留在 Article.sourceId。
+model ArticleDiscovery {
+  id          String   @id @default(cuid())
+  articleId   String
+  sourceId    String
+  firstSeenAt DateTime @default(now())
+  lastSeenAt  DateTime @default(now())
+
+  @@unique([articleId, sourceId])
+  @@index([sourceId, lastSeenAt])
+  @@map("article_discoveries")
+}
+
+/// 同一 URL+原因的丢弃事件按来源留痕，不覆盖首个来源的 DiscardedItem。
+model DiscardedItemOccurrence {
+  id              String    @id @default(cuid())
+  sourceId        String
+  title           String
+  url             String
+  reason          String
+  detail          String    @default("")
+  winnerArticleId String?
+  publishedAt     DateTime?
+  createdAt       DateTime  @default(now())
+
+  @@index([url, reason])
+  @@index([sourceId, createdAt])
+  @@map("discarded_item_occurrences")
 }
 
 model KeywordCandidate {
@@ -291,6 +348,11 @@ model PushLog {
   errorMessage            String   @default("")
   retryCount              Int      @default(0)
   webhookRemark           String   @default("")
+  sourceId                String? // 发送时的代表来源；用于事后归因
+  articleTitle            String   @default("") // 发送时的代表标题
+  articleUrl              String   @default("") // 发送时的原文链接（历史只留必要事实）
+  mode                    String   @default("") // 实际发送模式（normal/retry_failed/manual_force/repush_all）
+  overrideReason          String   @default("") // 人工覆盖/重推的原因
   createdAt               DateTime @default(now())
 
   event  Event       @relation(fields: [eventId], references: [id])

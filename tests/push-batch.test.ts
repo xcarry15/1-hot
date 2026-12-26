@@ -94,8 +94,8 @@ describe('pushAllUnpushed', () => {
     });
 
     expect(mocks.eventUpdateMany).toHaveBeenCalledWith({
-      where: { id: { in: ['unknown'] }, pushRetryCount: { lt: 5 } },
-      data: { pushRetryCount: 5, nextPushRetryAt: null },
+      where: { id: { in: ['unknown'] }, pushBlockedReason: '' },
+      data: expect.objectContaining({ pushBlockedReason: 'unknown_result', nextPushRetryAt: null }),
     });
     expect(mocks.pushEvent).not.toHaveBeenCalled();
     expect(mocks.eventFindMany).toHaveBeenCalledTimes(2);

@@ -1,6 +1,6 @@
 import { enforcePublicRateLimit } from '@/lib/public-rate-limit';
-import { verifyFeishuOriginalLink } from '@/lib/push/feishu-original-link';
-import { resolveFeishuOriginal } from '@/lib/push/feishu-original-service';
+import { decodeFeishuOriginalLink } from '@/lib/push/feishu-original-link';
+import { resolveFeishuOriginalContext } from '@/lib/push/feishu-original-service';
 
 const responseHeaders = {
   'Cache-Control': 'private, no-store',
@@ -11,7 +11,8 @@ const responseHeaders = {
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const signature = new URL(request.url).searchParams.get('sig');
-  if (!verifyFeishuOriginalLink(id, signature)) {
+  const linkContext = decodeFeishuOriginalLink(id, signature);
+  if (!linkContext) {
     return new Response(null, { status: 404, headers: responseHeaders });
   }
 
@@ -19,7 +20,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     /\b(prefetch|preview|prerender)\b/i.test(request.headers.get(name) ?? ''),
   );
   const countClick = !isPrefetch && !enforcePublicRateLimit(request);
-  const originalUrl = await resolveFeishuOriginal(id, countClick);
+  const originalUrl = await resolveFeishuOriginalContext(linkContext, countClick);
   if (!originalUrl) return new Response(null, { status: 404, headers: responseHeaders });
   return new Response(null, {
     status: 302,

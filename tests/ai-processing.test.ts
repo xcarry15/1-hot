@@ -131,9 +131,9 @@ describe('processWithAI 结果处理', () => {
     )?.[0].data;
     expect(updateData).toMatchObject({
       aiStatus: 'failed',
-      summary: '[AI 处理失败]',
       aiError: 'AI 分析失败',
     });
+    expect(updateData).not.toHaveProperty('summary');
     expect(updateData).not.toHaveProperty('promptVersion');
   });
 

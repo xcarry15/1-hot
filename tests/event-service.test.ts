@@ -172,7 +172,7 @@ describe('Event 人工纠错', () => {
     expect(mocks.eventDelete).not.toHaveBeenCalled();
     expect(mocks.eventUpdate).toHaveBeenCalledWith(expect.objectContaining({
       where: { id: 'e1' },
-      data: expect.objectContaining({ status: 'merged', articleCount: 0, publicStatus: 'revoked' }),
+      data: expect.objectContaining({ status: 'archived', articleCount: 0, publicStatus: 'unpublished', publicRevokedAt: null }),
     }));
   });
 
@@ -229,7 +229,7 @@ describe('Event 人工纠错', () => {
       where: { id: 'a1' },
       data: expect.objectContaining({
         eventId: 'target',
-        clusterStatus: 'clustered',
+        clusterStatus: 'needs_review',
       }),
     }));
     const moveUpdate = mocks.articleUpdate.mock.calls.find(([input]) => input?.where?.id === 'a1')?.[0];

@@ -1,4 +1,5 @@
 import type { Prisma } from '@prisma/client';
+import { normalizeBrandList } from '@/lib/shared/article-codecs';
 
 function normalizeSearchText(value: string): string {
   return value
@@ -13,12 +14,15 @@ function normalizeSearchText(value: string): string {
 export function buildArticleSearchWhere(search: string): Prisma.ArticleWhereInput {
   const normalized = normalizeSearchText(search);
   if (!normalized) return {};
+  const brandTokens = normalizeBrandList(normalized);
   return {
     OR: [
       { title: { contains: normalized } },
       { cleanContent: { contains: normalized } },
       { summary: { contains: normalized } },
-      { brand: { contains: normalized } },
+      ...(brandTokens.length > 1
+        ? brandTokens.map((token) => ({ brand: { contains: token } }))
+        : [{ brand: { contains: normalized } }]),
       { eventKey: { contains: normalized } },
     ],
   };

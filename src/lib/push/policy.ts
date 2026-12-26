@@ -7,6 +7,7 @@
 import { parsePushMode, PUSH_MAX_RETRIES, type PushMode } from '@/contracts/push';
 import { getSetting, SETTING_KEYS } from '@/lib/settings';
 import { DEFAULT_QUIET_END, DEFAULT_QUIET_START, isWithinQuietHours } from '@/lib/quiet-hours';
+import { notIgnoredForTechnicalStage } from '@/lib/technical-ignore';
 
 export { PUSH_MAX_RETRIES } from '@/contracts/push';
 
@@ -31,7 +32,7 @@ export interface PushSettings {
 
 export async function readPushSettings(): Promise<PushSettings> {
   const pushMode = parsePushMode(await getSetting(SETTING_KEYS.PUSH_MODE));
-  const minScore = parseInt(await getSetting(SETTING_KEYS.PUSH_MIN_SCORE) || '80', 10);
+  const minScore = parseInt(await getSetting(SETTING_KEYS.PUSH_MIN_SCORE) || '75', 10);
   const minRelevance = parseInt(await getSetting(SETTING_KEYS.PUSH_MIN_RELEVANCE) || '70', 10);
   return {
     pushMode,
@@ -65,6 +66,7 @@ export async function shouldPushAtPipelineEnd(options?: { respectQuietHours?: bo
 export function pushableWhere(settings: PushSettings, retryOnly = false) {
   return {
     pushedAt: null,
+    pushBlockedReason: '',
     pushRetryCount: { lt: PUSH_MAX_RETRIES },
     status: 'active' as const,
     clusterReviewStatus: 'confirmed' as const,
@@ -75,7 +77,7 @@ export function pushableWhere(settings: PushSettings, retryOnly = false) {
         isAd: false,
         aiStatus: 'done' as const,
         clusterStatus: 'clustered' as const,
-        technicalIgnoredAt: null,
+        AND: [notIgnoredForTechnicalStage('push')],
         source: { is: { deletedAt: null } },
       },
     },

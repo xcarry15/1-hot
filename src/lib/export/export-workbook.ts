@@ -8,6 +8,13 @@ import {
   EXPORT_BATCH_SIZE,
 } from './export-paging';
 import { parseShanghaiDate } from './export-date';
+import { getPublicDateKey } from '@/lib/shared/public-date';
+import {
+  getEnabledPushTargetIds,
+  statusFromDelivery,
+  summarizeDeliveryStates,
+  type EventDeliverySummary,
+} from '@/lib/push/delivery-summary';
 
 export { EXPORT_BATCH_SIZE } from './export-paging';
 
@@ -65,6 +72,7 @@ const STATUS_LABELS: Record<string, string> = {
   normal: '正常',
   breaker: '熔断中',
   merged: '已合并',
+  archived: '已归档',
   confirmed: '已确认',
   queued: '排队中',
   running: '运行中',
@@ -171,6 +179,7 @@ const HEADER_LABELS: Record<string, string> = {
   manualOverrides: '人工修正（原始 JSON）',
   manualCorrectedAt: '人工修正时间',
   skipReason: '跳过原因',
+  skipCode: '跳过结果码',
   aiRetryCount: 'AI 重试次数',
   nextAiRetryAt: '下次 AI 重试时间',
   isAd: '是否软文',
@@ -182,8 +191,12 @@ const HEADER_LABELS: Record<string, string> = {
   publicPublicationReason: '公开判定原因',
   publicPublicationEvaluatedAt: '公开判定时间',
   publicContentUpdatedAt: '公开内容更新时间',
-  viewCount: '浏览次数',
-  originalClickCount: '原文点击次数',
+  viewCount: '浏览次数（事件代表行）',
+  originalClickCount: '原文点击次数（事件代表行）',
+  feishuClickCount: '飞书原文点击次数（事件代表行）',
+  pushSummary: '投递摘要状态码',
+  pushSummaryLabel: '投递摘要说明',
+  pushStatusReason: '投递状态说明',
   publishedAt: '发布时间',
   createdAt: '创建时间',
   updatedAt: '更新时间',
@@ -274,11 +287,12 @@ const ARTICLE_HEADERS = [
   'eventScore', 'contentScore', 'adProbability', 'aiConfidence',
   'scorePolicyVersion', 'aiModel', 'aiProvider', 'promptHash', 'scorePolicySnapshot',
   'promptVersion', 'aiStatus', 'aiStatusLabel', 'aiError', 'aiSnapshot', 'manualOverrides', 'manualCorrectedAt',
-  'skipReason', 'aiRetryCount', 'nextAiRetryAt', 'isAd',
+  'skipReason', 'skipCode', 'aiRetryCount', 'nextAiRetryAt', 'isAd',
   'publicOverride', 'publicStatus', 'publicStatusLabel', 'publicPublishedAt', 'publicRevokedAt',
   'publicPublicationReason', 'publicPublicationEvaluatedAt', 'publicContentUpdatedAt',
-  'viewCount', 'originalClickCount', 'publishedAt', 'createdAt', 'updatedAt',
+  'viewCount', 'originalClickCount', 'feishuClickCount', 'publishedAt', 'createdAt', 'updatedAt',
   'isRepresentative', 'representativeEventId', 'eventStatus', 'eventStatusLabel', 'eventPushedAt',
+  'pushSummary', 'pushSummaryLabel', 'pushStatusReason',
 ] as const;
 
 const SOURCE_HEADERS = [
@@ -445,44 +459,217 @@ function isUnboundedFilter(filter: ExportFilter): boolean {
     && !filter.eventId;
 }
 
-async function getLatestPushedEventIds(tx: ExportDb, snapshotAt: Date): Promise<Set<string>> {
-  const deliveryWhere: Prisma.PushDeliveryWhereInput = {
-    createdAt: { lte: snapshotAt },
-    updatedAt: { lte: snapshotAt },
-  };
-  if (typeof tx.pushDelivery.groupBy !== 'function') {
-    const rows = await tx.pushDelivery.findMany({
-      where: deliveryWhere,
-      orderBy: [{ eventId: 'asc' }, { targetId: 'asc' }, { updatedAt: 'desc' }],
-      select: { eventId: true, targetId: true, status: true },
+type DeliveryRow = {
+  eventId: string;
+  targetId: string;
+  status: string;
+  updatedAt: Date;
+  createdAt: Date;
+  leaseExpiresAt?: Date | null;
+};
+
+async function buildLineageRootMap(
+  tx: ExportDb,
+  rootIds: string[],
+  pushedAtOverrides?: Map<string, Date | null>,
+): Promise<{ rootToEvents: Map<string, string[]>; pushedAtByRoot: Map<string, Date | null> }> {
+  const rootToEvents = new Map<string, string[]>();
+  const pushedAtByRoot = new Map<string, Date | null>();
+  for (const id of rootIds) {
+    rootToEvents.set(id, [id]);
+    pushedAtByRoot.set(id, pushedAtOverrides?.get(id) ?? null);
+  }
+  const eventModel = (tx as unknown as { event?: { findMany?: (args: unknown) => Promise<Array<{ id: string; mergedIntoId?: string | null; pushedAt?: Date | null }>> } }).event;
+  if (!rootIds.length || typeof eventModel?.findMany !== 'function') return { rootToEvents, pushedAtByRoot };
+  try {
+    const roots = await eventModel.findMany({
+      where: { id: { in: rootIds } },
+      select: { id: true, pushedAt: true },
     });
-    const latest = new Map<string, string>();
-    for (const row of rows) {
-      const key = `${row.eventId}:${row.targetId}`;
-      if (!latest.has(key)) latest.set(key, row.status);
+    for (const row of roots ?? []) pushedAtByRoot.set(row.id, row.pushedAt ?? pushedAtByRoot.get(row.id) ?? null);
+    let frontier = [...rootIds];
+    const seen = new Set(rootIds);
+    for (let depth = 0; depth < 16 && frontier.length > 0; depth += 1) {
+      const children = await eventModel.findMany({
+        where: { mergedIntoId: { in: frontier } },
+        select: { id: true, mergedIntoId: true },
+      });
+      if (!children?.length) break;
+      const next: string[] = [];
+      for (const child of children) {
+        if (!child.mergedIntoId || seen.has(child.id)) continue;
+        seen.add(child.id);
+        for (const ids of rootToEvents.values()) {
+          if (ids.includes(child.mergedIntoId)) ids.push(child.id);
+        }
+        next.push(child.id);
+      }
+      frontier = next;
     }
-    return new Set([...latest.entries()].filter(([, status]) => status === 'succeeded').map(([key]) => key.split(':')[0]));
+  } catch {
+    // 快照读取失败时保留根 Event，摘要仍可展示 disabled/never_attempted。
   }
-  const latestKeys = await tx.pushDelivery.groupBy({
-    by: ['eventId', 'targetId'],
-    where: deliveryWhere,
-    _max: { updatedAt: true },
-  });
-  const latestRows: Array<{ eventId: string; status: string }> = [];
-  for (let index = 0; index < latestKeys.length; index += 500) {
-    const chunk = latestKeys.slice(index, index + 500);
-    if (chunk.length === 0) continue;
-    const rows = await tx.pushDelivery.findMany({
-      where: {
-        OR: chunk.flatMap((key) => key._max.updatedAt
-          ? [{ eventId: key.eventId, targetId: key.targetId, updatedAt: key._max.updatedAt }]
-          : []),
-      },
-      select: { eventId: true, targetId: true, status: true, updatedAt: true },
+  return { rootToEvents, pushedAtByRoot };
+}
+
+async function loadDeliverySummaries(
+  tx: ExportDb,
+  eventIds: string[],
+  snapshotAt: Date,
+  pushedAtOverrides?: Map<string, Date | null>,
+): Promise<Map<string, EventDeliverySummary>> {
+  const roots = [...new Set(eventIds.filter(Boolean))];
+  const summaries = new Map<string, EventDeliverySummary>();
+  if (roots.length === 0) return summaries;
+  const [enabledTargetIds, lineage] = await Promise.all([
+    getEnabledPushTargetIds(tx as unknown as typeof import('@/lib/db').db),
+    buildLineageRootMap(tx, roots, pushedAtOverrides),
+  ]);
+  const eventToRoots = new Map<string, string[]>();
+  for (const [rootId, ids] of lineage.rootToEvents) {
+    for (const eventId of ids) {
+      eventToRoots.set(eventId, [...(eventToRoots.get(eventId) ?? []), rootId]);
+    }
+  }
+  const allEventIds = [...eventToRoots.keys()];
+  const deliveryModel = (tx as unknown as { pushDelivery?: { findMany?: (args: unknown) => Promise<DeliveryRow[]> } }).pushDelivery;
+  let rows: DeliveryRow[] = [];
+  if (typeof deliveryModel?.findMany === 'function' && allEventIds.length > 0) {
+    try {
+      rows = await deliveryModel.findMany({
+        where: {
+          eventId: { in: allEventIds },
+          createdAt: { lte: snapshotAt },
+          updatedAt: { lte: snapshotAt },
+        },
+        orderBy: [{ updatedAt: 'desc' }, { createdAt: 'desc' }],
+        select: { eventId: true, targetId: true, status: true, updatedAt: true, createdAt: true, leaseExpiresAt: true },
+      }) ?? [];
+    } catch {
+      rows = [];
+    }
+  }
+  const latest = new Map<string, DeliveryRow>();
+  for (const row of rows) {
+    for (const rootId of eventToRoots.get(row.eventId) ?? []) {
+      const key = `${rootId}\u0000${row.targetId}`;
+      const previous = latest.get(key);
+      if (!previous) {
+        latest.set(key, row);
+        continue;
+      }
+      const rowTime = Math.max(new Date(row.updatedAt).getTime(), new Date(row.createdAt).getTime());
+      const prevTime = Math.max(new Date(previous.updatedAt).getTime(), new Date(previous.createdAt).getTime());
+      if (rowTime > prevTime) latest.set(key, row);
+    }
+  }
+  for (const rootId of roots) {
+    const states = enabledTargetIds.map((targetId) => {
+      const delivery = latest.get(`${rootId}\u0000${targetId}`);
+      return {
+        latestStatus: statusFromDelivery(
+          delivery?.status ?? '',
+          delivery?.leaseExpiresAt ?? null,
+          snapshotAt,
+        ),
+      };
     });
-    latestRows.push(...rows);
+    let historySucceeded = false;
+    for (const [key, delivery] of latest) {
+      if (key.startsWith(`${rootId}\u0000`) && delivery.status === 'succeeded') {
+        historySucceeded = true;
+        break;
+      }
+    }
+    const pushedAt = lineage.pushedAtByRoot.get(rootId);
+    summaries.set(rootId, summarizeDeliveryStates(states, {
+      historySent: historySucceeded || Boolean(pushedAt),
+    }));
   }
-  return new Set(latestRows.filter((row) => row.status === 'succeeded').map((row) => row.eventId));
+  return summaries;
+}
+
+async function getCurrentCompleteEventIds(
+  tx: ExportDb,
+  snapshotAt: Date,
+): Promise<{ completeIds: Set<string>; summaries: Map<string, EventDeliverySummary> }> {
+  const eventModel = (tx as unknown as { event?: { findMany?: (args: unknown) => Promise<Array<{ id: string; pushedAt?: Date | null }>> } }).event;
+  let events: Array<{ id: string; pushedAt?: Date | null }> = [];
+  if (typeof eventModel?.findMany === 'function') {
+    try {
+      events = await eventModel.findMany({ select: { id: true, pushedAt: true } }) ?? [];
+    } catch {
+      events = [];
+    }
+  }
+  const pushedAt = new Map(events.map((event) => [event.id, event.pushedAt ?? null]));
+  const summaries = new Map<string, EventDeliverySummary>();
+  const ids = events.map((event) => event.id);
+  for (let offset = 0; offset < ids.length; offset += 500) {
+    const chunk = ids.slice(offset, offset + 500);
+    const chunkMap = await loadDeliverySummaries(tx, chunk, snapshotAt, pushedAt);
+    for (const [id, summary] of chunkMap) summaries.set(id, summary);
+  }
+  const completeIds = new Set([...summaries.entries()]
+    .filter(([, summary]) => summary.currentComplete)
+    .map(([id]) => id));
+  return { completeIds, summaries };
+}
+
+async function loadInteractionSums(
+  tx: ExportDb,
+  eventIds: string[],
+  filter: ExportFilter,
+  snapshotAt: Date,
+): Promise<Map<string, { viewCount: number; originalClickCount: number; feishuClickCount: number }>> {
+  const ids = [...new Set(eventIds.filter(Boolean))];
+  const result = new Map<string, { viewCount: number; originalClickCount: number; feishuClickCount: number }>();
+  if (ids.length === 0) return result;
+  const model = (tx as unknown as {
+    eventInteractionDaily?: {
+      groupBy?: (args: unknown) => Promise<Array<{ eventId: string; _sum: { viewCount?: number | null; originalClickCount?: number | null; feishuClickCount?: number | null } }>>;
+      findMany?: (args: unknown) => Promise<Array<{ eventId: string; viewCount: number; originalClickCount: number; feishuClickCount: number }>>;
+    };
+  }).eventInteractionDaily;
+  if (!model) return result;
+  const from = parseShanghaiDate(filter.from);
+  const to = parseShanghaiDate(filter.to);
+  const dateKey: Prisma.StringFilter = { lte: getPublicDateKey(snapshotAt) };
+  if (from) dateKey.gte = getPublicDateKey(from);
+  if (to) dateKey.lt = getPublicDateKey(to);
+  const where = { eventId: { in: ids }, dateKey };
+  try {
+    if (typeof model.groupBy === 'function') {
+      const rows = await model.groupBy({
+        by: ['eventId'],
+        where,
+        _sum: { viewCount: true, originalClickCount: true, feishuClickCount: true },
+      });
+      for (const row of rows ?? []) {
+        result.set(row.eventId, {
+          viewCount: row._sum.viewCount ?? 0,
+          originalClickCount: row._sum.originalClickCount ?? 0,
+          feishuClickCount: row._sum.feishuClickCount ?? 0,
+        });
+      }
+    } else if (typeof model.findMany === 'function') {
+      const rows = await model.findMany({
+        where,
+        select: { eventId: true, viewCount: true, originalClickCount: true, feishuClickCount: true },
+      });
+      for (const row of rows ?? []) {
+        const previous = result.get(row.eventId) ?? { viewCount: 0, originalClickCount: 0, feishuClickCount: 0 };
+        result.set(row.eventId, {
+          viewCount: previous.viewCount + row.viewCount,
+          originalClickCount: previous.originalClickCount + row.originalClickCount,
+          feishuClickCount: previous.feishuClickCount + row.feishuClickCount,
+        });
+      }
+    }
+  } catch {
+    // 缺失互动日表时不伪造数据；代表行展示为 0，非代表行留空。
+  }
+  return result;
 }
 
 function buildArticleWhere(
@@ -500,12 +687,12 @@ function buildArticleWhere(
   if (filter.representative === 'yes') conditions.push({ representedEvent: { isNot: null } });
   if (filter.representative === 'no') conditions.push({ representedEvent: { is: null } });
   if (filter.pushed === 'yes') {
-    conditions.push(pushedEventIds ? { eventId: { in: [...pushedEventIds] } } : { event: { is: { pushedAt: { not: null } } } });
+    const ids = pushedEventIds ? [...pushedEventIds] : [];
+    conditions.push(ids.length > 0 ? { eventId: { in: ids } } : { eventId: { in: [] } });
   }
   if (filter.pushed === 'no') {
-    conditions.push(pushedEventIds
-      ? { OR: [{ eventId: null }, { eventId: { notIn: [...pushedEventIds] } }] }
-      : { OR: [{ event: { is: null } }, { event: { is: { pushedAt: null } } }] });
+    const ids = pushedEventIds ? [...pushedEventIds] : [];
+    if (ids.length > 0) conditions.push({ OR: [{ eventId: null }, { eventId: { notIn: ids } }] });
   }
 
   const from = parseShanghaiDate(filter.from);
@@ -543,6 +730,7 @@ interface ArticleExportDecisionInput extends Pick<ArticleStepInput, 'fetchStatus
     publicStatus: string;
     pushedAt: Date | null;
   } | null;
+  deliverySummary?: EventDeliverySummary;
 }
 
 interface ArticleExportDecision {
@@ -609,6 +797,12 @@ function deriveArticleExportDecision(article: ArticleExportDecisionInput): Artic
     needsManualAction = true;
   }
 
+  const delivery = article.deliverySummary;
+  if (article.event && delivery && !delivery.currentComplete) {
+    if (delivery.reason) reasons.push(`投递未完成：${delivery.label}${delivery.reason ? `（${delivery.reason}）` : ''}`);
+    if (delivery.status === 'unknown' || delivery.status === 'failed') needsManualAction = true;
+  }
+
   let conclusion = '处理完成，待公开/推送';
   if (article.technicalIgnoredAt) {
     conclusion = '已忽略技术异常';
@@ -630,12 +824,16 @@ function deriveArticleExportDecision(article: ArticleExportDecisionInput): Artic
     conclusion = '待事件复核';
   } else if (missingEvent) {
     conclusion = '待关联事件';
-  } else if (article.event?.publicStatus === 'published' && article.event.pushedAt) {
+  } else if (article.event?.publicStatus === 'published' && delivery?.currentComplete) {
     conclusion = '已公开并已推送';
   } else if (article.event?.publicStatus === 'published') {
-    conclusion = '已公开';
-  } else if (article.event?.pushedAt) {
+    conclusion = delivery ? `已公开（${delivery.label}）` : '已公开';
+  } else if (delivery?.currentComplete) {
     conclusion = '已推送';
+  } else if (delivery) {
+    conclusion = `未完成推送：${delivery.label}`;
+  } else if (article.event?.pushedAt) {
+    conclusion = '历史已推送（当前未配置启用目标）';
   }
 
   return {
@@ -662,7 +860,8 @@ function makeArticleRow(article: Prisma.ArticleGetPayload<{
     representedEvent: { select: { id: true; representativeManual: true } };
     keywordHits: { include: { keyword: true } };
   };
-}>): SheetRow {
+}>, deliverySummary?: EventDeliverySummary, interactions?: { viewCount: number; originalClickCount: number; feishuClickCount: number }): SheetRow {
+  const isRepresentative = Boolean(article.representedEvent);
   const decision = deriveArticleExportDecision({
     fetchStatus: article.fetchStatus,
     clusterStatus: article.clusterStatus,
@@ -675,6 +874,7 @@ function makeArticleRow(article: Prisma.ArticleGetPayload<{
     nextClusterRetryAt: article.nextClusterRetryAt,
     technicalIgnoredAt: article.technicalIgnoredAt,
     event: article.event,
+    deliverySummary,
   });
   const keywordHitIds = article.keywordHits.map((hit) => hit.keywordId);
   const matchedKeywords = article.keywordHits.map((hit) => hit.keyword.word);
@@ -753,6 +953,7 @@ function makeArticleRow(article: Prisma.ArticleGetPayload<{
     redactJson(article.manualOverrides),
     dateCell(article.manualCorrectedAt),
     redactSensitiveText(article.skipReason ?? ''),
+    article.skipCode ?? '',
     article.aiRetryCount,
     dateCell(article.nextAiRetryAt),
     article.isAd,
@@ -764,8 +965,9 @@ function makeArticleRow(article: Prisma.ArticleGetPayload<{
     article.publicPublicationReason,
     dateCell(article.publicPublicationEvaluatedAt),
     dateCell(article.publicContentUpdatedAt),
-    article.viewCount,
-    article.originalClickCount,
+    isRepresentative ? (interactions?.viewCount ?? 0) : '',
+    isRepresentative ? (interactions?.originalClickCount ?? 0) : '',
+    isRepresentative ? (interactions?.feishuClickCount ?? 0) : '',
     dateCell(article.publishedAt),
     dateCell(article.createdAt),
     dateCell(article.updatedAt),
@@ -774,6 +976,9 @@ function makeArticleRow(article: Prisma.ArticleGetPayload<{
     article.event?.status ?? '',
     STATUS_LABELS[article.event?.status ?? ''] ?? article.event?.status ?? '',
     dateCell(article.event?.pushedAt),
+    deliverySummary?.status ?? '',
+    deliverySummary?.label ?? '',
+    deliverySummary?.reason ?? '',
   ];
 }
 
@@ -806,7 +1011,13 @@ export async function buildExportWorkbook(
 
   const eventIds = new Set<string>();
   const sourceIds = new Set<string>();
-  const pushedEventIds = filter.pushed === 'all' ? undefined : await getLatestPushedEventIds(tx, snapshotAt);
+  let pushedEventIds: Set<string> | undefined;
+  let allDeliverySummaries: Map<string, EventDeliverySummary> | undefined;
+  if (filter.pushed !== 'all') {
+    const complete = await getCurrentCompleteEventIds(tx, snapshotAt);
+    pushedEventIds = complete.completeIds;
+    allDeliverySummaries = complete.summaries;
+  }
   const articleWhere = buildArticleWhere(filter, snapshotAt, pushedEventIds);
   const discardedWhere = buildDiscardedWhere(filter, snapshotAt);
   const fullScope = isUnboundedFilter(filter);
@@ -851,7 +1062,18 @@ export async function buildExportWorkbook(
       ...(articleCursor ? { skip: 1, cursor: { id: articleCursor } } : {}),
     });
     if (page.length === 0) break;
-    sheets.Articles.append(page.map(makeArticleRow));
+    const pageEventIds = [...new Set(page.flatMap((article) => article.eventId ? [article.eventId] : []))];
+    const pushedAtOverrides = new Map(page.flatMap((article) =>
+      article.eventId && article.event ? [[article.eventId, article.event.pushedAt ?? null] as const] : []));
+    const pageSummaries = allDeliverySummaries && pageEventIds.every((eventId) => allDeliverySummaries?.has(eventId))
+      ? allDeliverySummaries
+      : await loadDeliverySummaries(tx, pageEventIds, snapshotAt, pushedAtOverrides);
+    const pageInteractions = await loadInteractionSums(tx, pageEventIds, filter, snapshotAt);
+    sheets.Articles.append(page.map((article) => makeArticleRow(
+      article,
+      article.eventId ? pageSummaries.get(article.eventId) : undefined,
+      article.eventId ? pageInteractions.get(article.eventId) : undefined,
+    )));
     for (const article of page) {
       sourceIds.add(article.sourceId);
       if (article.eventId) eventIds.add(article.eventId);

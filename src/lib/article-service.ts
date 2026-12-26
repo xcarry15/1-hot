@@ -14,6 +14,8 @@
  */
 import { Prisma, type FetchStatus } from '@prisma/client';
 import { HUMAN_ATTENTION_FILTER } from '@/lib/article-attention';
+import { technicalSkipWhere } from '@/lib/article-skip-reason';
+import { notIgnoredForTechnicalStage } from '@/lib/technical-ignore';
 import { db } from '@/lib/db';
 import {
   ARTICLE_DETAIL_SELECT,
@@ -37,7 +39,7 @@ import {
   recalculateEventsInTransaction,
   reconcileEventAfterArticleDeletionInTransaction,
 } from '@/lib/event-service';
-import { splitBrands } from '@/lib/shared/article-codecs';
+import { normalizeBrandList, serializeBrands } from '@/lib/shared/article-codecs';
 import {
   buildCanonicalEventKey,
   capEventIdentityConfidence,
@@ -94,7 +96,15 @@ export function buildArticleListOrder(sort?: ArticleListSort): Prisma.ArticleOrd
 export function buildArticleListWhere(filter: ArticleListFilter): Prisma.ArticleWhereInput {
   const where: Prisma.ArticleWhereInput = {};
   if (filter.aiStatus) where.aiStatus = filter.aiStatus;
-  if (filter.brandContains) where.brand = { contains: filter.brandContains };
+  if (filter.brandContains) {
+    const brandTokens = normalizeBrandList(filter.brandContains);
+    if (brandTokens.length > 0) {
+      where.AND = [
+        ...(Array.isArray(where.AND) ? where.AND : where.AND ? [where.AND] : []),
+        { OR: brandTokens.map((token) => ({ brand: { contains: token } })) },
+      ];
+    }
+  }
   if (filter.category) where.category = filter.category;
   if (Number.isFinite(filter.minScore)) where.score = { gte: filter.minScore };
   if (Number.isFinite(filter.minRelevance)) where.relevance = { gte: filter.minRelevance };
@@ -108,12 +118,11 @@ export function buildArticleListWhere(filter: ArticleListFilter): Prisma.Article
     where.OR = HUMAN_ATTENTION_FILTER.OR;
   }
   if (filter.anomaly === 'technical') {
-    where.technicalIgnoredAt = null;
     where.OR = [
-      { fetchStatus: 'failed' },
-      { aiStatus: 'failed' },
-      { aiStatus: 'skipped', skipReason: { startsWith: 'AI 连续失败' } },
-      { clusterStatus: 'failed' },
+      { AND: [{ fetchStatus: 'failed' }, notIgnoredForTechnicalStage('process')] },
+      { AND: [{ aiStatus: 'failed' }, notIgnoredForTechnicalStage('ai')] },
+      { AND: [{ aiStatus: 'skipped', ...technicalSkipWhere() }, notIgnoredForTechnicalStage('ai')] },
+      { AND: [{ clusterStatus: 'failed' }, notIgnoredForTechnicalStage('cluster')] },
     ];
   }
   if (filter.clusterView === 'needs_review') where.clusterStatus = 'needs_review';
@@ -274,6 +283,7 @@ export async function updateArticleEditorial(id: string, input: UpdateArticleEdi
       aiSnapshot: true,
       aiStatus: true,
       eventId: true,
+      publicOverride: true,
       updatedAt: true,
     },
   });
@@ -289,7 +299,7 @@ export async function updateArticleEditorial(id: string, input: UpdateArticleEdi
   const category = cleanText(input.category, 100);
   if (summary !== undefined) { data.summary = summary; touched.push('summary'); }
   if (category !== undefined) { data.category = category; touched.push('category'); }
-  if (input.brand !== undefined) { data.brand = JSON.stringify(splitBrands(input.brand).slice(0, 20)); touched.push('brand'); }
+  if (input.brand !== undefined) { data.brand = serializeBrands(input.brand); touched.push('brand'); }
   if (input.eventIdentity !== undefined) {
     const identity = normalizeEventIdentity(input.eventIdentity);
     if (!isCompleteEventIdentity(identity)) throw new Error('事件身份必须完整填写主体、行为和具体事项');
@@ -387,6 +397,18 @@ export async function updateArticleEditorial(id: string, input: UpdateArticleEdi
     if (identityChanged || !current.eventId || contentChanged) {
       await refreshPublicPublication(id, tx, { contentChanged });
     }
+    if (input.publicOverride !== undefined && current.publicOverride !== input.publicOverride) {
+      const audit = (tx as unknown as { articleReviewAudit?: { create(args: unknown): Promise<unknown> } }).articleReviewAudit;
+      await audit?.create({
+        data: {
+          articleId: id,
+          kind: 'public_override',
+          action: input.publicOverride,
+          actor: 'admin',
+          detail: JSON.stringify({ from: current.publicOverride, to: input.publicOverride, scope: 'article' }),
+        },
+      });
+    }
   }, { maxWait: 10_000, timeout: 10_000 });
   invalidatePublicArticleCache();
   if (identityChanged) {
@@ -411,13 +433,24 @@ export async function getArticleDetail(id: string): Promise<ArticleDetailDto | n
     },
   });
   if (!article) return null;
-  const pushLogs = article.eventId ? await db.pushLog.findMany({
-    where: { eventId: article.eventId },
+  const pushLogs = await db.pushLog.findMany({
+    // 移动/合并后按发生时PushLog归属查询历史，不只依赖当前eventId。
+    where: {
+      OR: [
+        ...(article.eventId ? [{ eventId: article.eventId }] : []),
+        { representativeArticleId: id },
+      ],
+    },
     orderBy: { createdAt: 'desc' },
     take: 50,
     select: {
       id: true,
+      eventId: true,
       representativeArticleId: true,
+      sourceId: true,
+      articleTitle: true,
+      articleUrl: true,
+      mode: true,
       status: true,
       errorMessage: true,
       retryCount: true,
@@ -425,7 +458,7 @@ export async function getArticleDetail(id: string): Promise<ArticleDetailDto | n
       createdAt: true,
       target: { select: { name: true } },
     },
-  }) : [];
+  });
   return serializeArticleDetail({
     ...article,
     pushLogs: pushLogs.map(({ target, ...log }) => ({

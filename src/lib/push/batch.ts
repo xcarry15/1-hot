@@ -1,7 +1,7 @@
 import { db } from '@/lib/db'
 import { assertNotAborted } from '@/lib/worker-stop'
 import { getPushTargetStatesForEvents, pushEventToFeishu } from '@/lib/push/delivery'
-import { isWithinConfiguredQuietHours, PUSH_MAX_RETRIES, pushableWhere, readPushSettings, type PushSettings } from '@/lib/push/policy'
+import { isWithinConfiguredQuietHours, pushableWhere, readPushSettings, type PushSettings } from '@/lib/push/policy'
 import { getWebhookConfigs } from '@/lib/settings'
 
 const PUSH_EVENT_BATCH_SIZE = 100
@@ -48,12 +48,17 @@ export async function pushAllUnpushed(
       .filter(event => (targetStatesByEvent.get(event.id) ?? []).some(target => target.latestStatus === 'unknown'))
       .map(event => event.id)
 
-    // 结果未知不能自动补发。把自动重试额度直接收口为终态，避免每个后续 Job
-    // 都重新取到同一 Event；管理员仍可在抽屉中使用 manual_force 明确确认。
+    // 结果未知不能自动补发。独立记录阻断原因，不占用真实失败重试计数；
+    // 管理员仍可在抽屉中使用 manual_force 显式确认。
     if (unknownEventIds.length > 0) {
       await db.event.updateMany({
-        where: { id: { in: unknownEventIds }, pushRetryCount: { lt: PUSH_MAX_RETRIES } },
-        data: { pushRetryCount: PUSH_MAX_RETRIES, nextPushRetryAt: null },
+        where: { id: { in: unknownEventIds }, pushBlockedReason: '' },
+        data: {
+          pushBlockedReason: 'unknown_result',
+          pushBlockedAt: new Date(),
+          pushBlockedBy: 'system:unknown',
+          nextPushRetryAt: null,
+        },
       })
       skipped += unknownEventIds.length
       await onProgress?.(unknownEventIds.length, 0)

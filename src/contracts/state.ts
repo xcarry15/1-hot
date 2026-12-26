@@ -24,7 +24,7 @@ export const PUBLIC_OVERRIDE_VALUES = ['auto', 'public', 'hidden'] as const;
 export const PUBLIC_OVERRIDE_CODEC = z.enum(PUBLIC_OVERRIDE_VALUES);
 export type PublicOverride = z.infer<typeof PUBLIC_OVERRIDE_CODEC>;
 
-export const EVENT_STATUS_VALUES = ['active', 'merged'] as const;
+export const EVENT_STATUS_VALUES = ['active', 'merged', 'archived'] as const;
 export const EVENT_STATUS_CODEC = z.enum(EVENT_STATUS_VALUES);
 export type EventStatus = z.infer<typeof EVENT_STATUS_CODEC>;
 

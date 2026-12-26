@@ -1,4 +1,5 @@
 import * as cheerio from 'cheerio';
+import type { Prisma } from '@prisma/client';
 import { db } from './db';
 import { fetchCanyin88Detail } from './parser-canyin88';
 import { cleanContent, extractArticleBody, meaningfulTextLength } from './cleaner';
@@ -18,6 +19,10 @@ import { assertNotAborted } from './worker-stop';
 import { assertWorkerCanWrite } from './execution-write-guard';
 import { JobLeaseLostError } from './job-context';
 import { readZaiPage } from '@/lib/zai-page-reader';
+import { recalculateEventsInTransaction } from '@/lib/event/event-recalculation-service';
+import { refreshEventPublicPublication, refreshPublicPublication } from '@/lib/public-publication-service';
+import { invalidatePublicArticleCache } from '@/lib/public-article-cache';
+import { withTechnicalStageIgnore } from '@/lib/technical-ignore';
 
 const DIRECT_FETCH_TIMEOUT_MS = 20000;
 export const ARTICLE_FETCH_TIMEOUT_MS = 30_000;
@@ -50,9 +55,23 @@ export async function autoIgnoreIfSourceGone(
 ): Promise<boolean> {
   if (!isPermanentSourceGone(diagnostics)) return false;
   await assertWorkerCanWrite(signal);
+  const articleModel = db.article as unknown as {
+    findUnique?: (args: unknown) => Promise<{ technicalIgnoredAt: Date | null; technicalIgnoredStages: string } | null>;
+  };
+  let data: { technicalIgnoredAt: Date | null; technicalIgnoredStages: string };
+  if (typeof articleModel.findUnique === 'function') {
+    const current = await articleModel.findUnique({
+      where: { id: articleId },
+      select: { technicalIgnoredAt: true, technicalIgnoredStages: true },
+    });
+    if (!current) return false;
+    data = withTechnicalStageIgnore(current, 'process', true);
+  } else {
+    data = { technicalIgnoredAt: new Date(), technicalIgnoredStages: '|process|' };
+  }
   const result = await db.article.updateMany({
     where: { id: articleId },
-    data: { technicalIgnoredAt: new Date() },
+    data,
   });
   return result.count === 1;
 }
@@ -137,6 +156,11 @@ export async function fetchArticleDetail(articleId: string, maxRetries = 2, sign
       title: true,
       fetchStatus: true,
       cleanContent: true,
+      contentHash: true,
+      eventId: true,
+      aiStatus: true,
+      technicalIgnoredAt: true,
+      technicalIgnoredStages: true,
       originalSource: true,
       source: { select: { type: true, parserConfig: true } },
     },
@@ -244,21 +268,59 @@ export async function fetchArticleDetail(articleId: string, maxRetries = 2, sign
           : {};
 
         await assertWorkerCanWrite(signal);
-        await db.article.update({
-          where: { id: articleId },
-          data: {
-            rawContent: html,
-            cleanContent: cleaned,
-            articleBody,
-            // 详情抓回后用全文重算指纹（采集阶段算的是列表页摘要，旧 hash 不可信）。
-            // 内容指纹是事件聚类的强证据；详情正文变化时必须同步更新。
-            contentHash: computeContentFingerprint(article.title, cleaned),
-            fetchStatus: meaningful ? 'fetched' : 'failed',
-            ...(meaningful ? { fetchRetryCount: 0, nextFetchRetryAt: null, fetchError: null, technicalIgnoredAt: null } : {}),
-            ...(detailPublishedAt ? { publishedAt: detailPublishedAt } : {}),
-            ...originalSourceData,
-          },
-        });
+        const nextContentHash = computeContentFingerprint(article.title, cleaned);
+        const contentChanged = meaningful && Boolean(article.contentHash)
+          && article.contentHash !== nextContentHash;
+        const invalidateDownstream = contentChanged
+          && (Boolean(article.eventId) || article.aiStatus === 'done');
+        const updateData = {
+          rawContent: html,
+          cleanContent: cleaned,
+          articleBody,
+          // 详情抓回后用全文重算指纹（采集阶段算的是列表页摘要，旧 hash 不可信）。
+          // 内容指纹是事件聚类的强证据；详情正文变化时必须同步更新。
+          contentHash: nextContentHash,
+          fetchStatus: meaningful ? 'fetched' as const : 'failed' as const,
+          ...(meaningful ? {
+            fetchRetryCount: 0, nextFetchRetryAt: null, fetchError: null,
+            ...withTechnicalStageIgnore(article, 'process', false),
+          } : {}),
+          ...(detailPublishedAt ? { publishedAt: detailPublishedAt } : {}),
+          ...originalSourceData,
+          ...(invalidateDownstream ? {
+            eventId: null,
+            aiStatus: 'pending',
+            aiError: null,
+            aiRetryCount: 0,
+            nextAiRetryAt: null,
+            clusterStatus: 'pending',
+            clusteredAt: null,
+            clusterError: null,
+            clusterRetryCount: 0,
+            nextClusterRetryAt: null,
+            skipReason: null,
+            skipCode: '',
+            lowConfidenceReviewStatus: 'pending',
+            lowConfidenceReviewedAt: null,
+            lowConfidenceReviewedBy: '',
+          } : {}),
+        };
+        const applyUpdate = async (client: typeof db | Prisma.TransactionClient) => {
+          await client.article.update({ where: { id: articleId }, data: updateData });
+          if (article.eventId) {
+            await recalculateEventsInTransaction(client as Prisma.TransactionClient, [article.eventId]);
+            await refreshEventPublicPublication(article.eventId, client as Prisma.TransactionClient);
+            await refreshPublicPublication(articleId, client as Prisma.TransactionClient);
+          }
+        };
+        if (article.eventId) {
+          await db.$transaction(async (tx) => {
+            await applyUpdate(tx);
+          }, { maxWait: 10_000, timeout: 10_000 });
+          invalidatePublicArticleCache();
+        } else {
+          await db.article.update({ where: { id: articleId }, data: updateData });
+        }
 
         console.log(`[fetchArticleDetail] article=${articleId} content_len=${cleaned.length} meaningful=${meaningful} attempt=${attempt} via=${fetchMethod}${fetchTransport ? `/${fetchTransport}` : ''}${detailPublishedAt ? ` detailDate=${detailPublishedAt.toISOString()}` : ''}`);
         if (meaningful) return cleaned;

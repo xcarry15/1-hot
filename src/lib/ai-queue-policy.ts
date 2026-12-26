@@ -1,4 +1,6 @@
 import type { Prisma } from '@prisma/client';
+import { technicalSkipWhere } from '@/lib/article-skip-reason';
+import { notIgnoredForTechnicalStage } from '@/lib/technical-ignore';
 
 export type AiResetAction = 'reset-ai' | 'reset-ai-failed';
 
@@ -13,12 +15,12 @@ export function buildAiRecoveryWhere(forceRetry: boolean, now: Date): Prisma.Art
 
   return {
     fetchStatus: 'fetched',
-    technicalIgnoredAt: null,
     ...(forceRetry
       ? {
+          AND: [notIgnoredForTechnicalStage('ai')],
           OR: [
             { aiStatus: 'failed' },
-            { aiStatus: 'skipped', skipReason: { startsWith: 'AI 连续失败' } },
+            { aiStatus: 'skipped', ...technicalSkipWhere() },
             {
               aiStatus: 'pending',
               OR: [
@@ -31,6 +33,7 @@ export function buildAiRecoveryWhere(forceRetry: boolean, now: Date): Prisma.Art
         }
       : {
           AND: [
+            notIgnoredForTechnicalStage('ai'),
             inconsistentState,
             {
               OR: [
@@ -50,7 +53,7 @@ export function buildAiResetWhere(action: AiResetAction): Prisma.ArticleWhereInp
     : {
         OR: [
           { aiStatus: 'failed' },
-          { aiStatus: 'skipped', skipReason: { startsWith: 'AI 连续失败' } },
+          { aiStatus: 'skipped', ...technicalSkipWhere() },
         ],
       };
 }

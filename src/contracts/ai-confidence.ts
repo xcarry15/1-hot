@@ -10,6 +10,14 @@ export const LOW_ANALYSIS_CONFIDENCE_FILTER = {
   aiConfidence: { lt: AI_ANALYSIS_REVIEW_CONFIDENCE_THRESHOLD },
 };
 
+/** 只有尚未人工处置（默认 pending）的低置信文章留在待复核队列。 */
+export const PENDING_LOW_ANALYSIS_CONFIDENCE_FILTER = {
+  ...LOW_ANALYSIS_CONFIDENCE_FILTER,
+  lowConfidenceReviewStatus: 'pending',
+};
+
+export type LowConfidenceReviewStatus = 'pending' | 'confirmed' | 'ignored';
+
 export function isLowAnalysisConfidence(input: {
   aiStatus: string;
   aiConfidence: number | null | undefined;

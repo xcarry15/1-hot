@@ -44,6 +44,7 @@ import {
 } from '@/lib/quiet-hours';
 import { getPushTargetStatesForEvents } from '@/lib/push/delivery';
 import { ACTIVE_JOB_STATUSES, TERMINAL_JOB_STATUSES } from '@/lib/job-status';
+import { isTechnicalStageIgnored } from '@/lib/technical-ignore';
 
 // UI 只展示一条 activeJob，但并发告警需要足够大的扫描范围，
 // 避免被更新的 cancel_requested 任务挤掉真正 running 的那几条。
@@ -59,6 +60,7 @@ const crawlLogArticleSelect = {
   fetchError: true,
   nextFetchRetryAt: true,
   technicalIgnoredAt: true,
+  technicalIgnoredStages: true,
   clusterStatus: true,
   clusterError: true,
   nextClusterRetryAt: true,
@@ -75,6 +77,8 @@ const crawlLogArticleSelect = {
   updatedAt: true,
   summary: true,
   skipReason: true,
+  skipCode: true,
+  lowConfidenceReviewStatus: true,
   source: { select: { name: true } },
 } satisfies Prisma.ArticleSelect;
 
@@ -473,11 +477,13 @@ export async function getCrawlLogSnapshot(
     const technicalItem = technicalByArticleId.get(a.id);
     const isRepresentative = a.event?.representativeArticleId === a.id;
     const pushTargetStates = a.eventId ? pushStatesByEvent.get(a.eventId) : undefined;
-    const pushResultUnknown = isRepresentative && (pushTargetStates?.some((target) => target.latestStatus === 'unknown') ?? false);
-    const pushFailureReason = isRepresentative && a.eventId
+    const pushFailureReason = a.eventId
       ? pushTargetStates?.find((target) => target.latestStatus === 'unknown')
         ?? pushTargetStates?.find((target) => target.latestStatus === 'failure')
       : undefined;
+    const pushOwnerId = pushFailureReason?.latestRepresentativeArticleId ?? a.event?.representativeArticleId ?? null;
+    const isPushOwner = Boolean(pushOwnerId && pushOwnerId === a.id);
+    const pushResultUnknown = isPushOwner && (pushTargetStates?.some((target) => target.latestStatus === 'unknown') ?? false);
     const stepInput: ArticleStepInput = {
       fetchStatus: a.fetchStatus,
       clusterStatus: a.clusterStatus,
@@ -485,13 +491,13 @@ export async function getCrawlLogSnapshot(
       score: a.score,
       relevance: a.relevance,
       isAd: a.isAd,
-      eventPushedAt: isRepresentative ? (a.event?.pushedAt ?? null) : null,
-      eventNextRetryAt: isRepresentative && !a.event?.pushedAt && !pushResultUnknown ? (a.event?.nextPushRetryAt ?? null) : null,
-      eventPushRetryCount: isRepresentative ? a.event?.pushRetryCount : undefined,
-      pushTargetsConfigured: isRepresentative && pushTargetStates ? pushTargetStates.length > 0 : undefined,
+      eventPushedAt: isPushOwner ? (a.event?.pushedAt ?? null) : null,
+      eventNextRetryAt: isPushOwner && !a.event?.pushedAt && !pushResultUnknown ? (a.event?.nextPushRetryAt ?? null) : null,
+      eventPushRetryCount: isPushOwner ? a.event?.pushRetryCount : undefined,
+      pushTargetsConfigured: isPushOwner && pushTargetStates ? pushTargetStates.length > 0 : undefined,
       pushFailed: technicalItem?.issues.includes('push_failed') ?? false,
       pushResultUnknown,
-      pushApplicable: isRepresentative,
+      pushApplicable: isPushOwner,
     };
     const projection = projectArticleSteps(stepInput, push);
     const skipReason = deriveSkipReason({
@@ -501,6 +507,8 @@ export async function getCrawlLogSnapshot(
       isAd: a.isAd,
     });
     const businessAiSkipped = a.aiStatus === 'skipped' && isBusinessSkipReason(skipReason);
+    const lowConfidencePending = isLowAnalysisConfidence({ aiStatus: a.aiStatus, aiConfidence: a.aiConfidence })
+      && (a.lowConfidenceReviewStatus ?? 'pending') === 'pending';
     // P0-4: 不再应用全局阶段 overlay——没有 currentItemId 时伪造转圈会失真
     const articleProgress: ArticleProgress = {
       id: a.id,
@@ -515,15 +523,15 @@ export async function getCrawlLogSnapshot(
       anomalyLabels: [
         ...(a.isAd ? ['ad' as const] : []),
         ...(a.event && a.event.articleCount > 1 && !isRepresentative ? ['duplicate' as const] : []),
-        ...(isLowAnalysisConfidence({ aiStatus: a.aiStatus, aiConfidence: a.aiConfidence })
-          ? ['low-confidence' as const]
-          : []),
+        ...(lowConfidencePending ? ['low-confidence' as const] : []),
         ...(projection.push === 'filtered' ? ['filtered' as const] : []),
       ],
       push: projection.push,
       pushBlockedReason: projection.pushBlockedReason,
       pushResultUnknown,
       skipReason,
+      skipCode: a.skipCode || '',
+      lowConfidenceReviewStatus: a.lowConfidenceReviewStatus || 'pending',
       // 工作台时间列显示文章首次进入系统的采集入库时间；updatedAt 会被后续流水线/人工修改反复刷新。
       lastTime: a.createdAt.getTime(),
       // P1-6: 推送/AI 重试时间，方便管理员判断"何时自动重试"
@@ -533,13 +541,13 @@ export async function getCrawlLogSnapshot(
       clusterStatus: a.clusterStatus as ArticleProgress['clusterStatus'],
       clusterRetryAt: a.clusterStatus === 'failed' && a.nextClusterRetryAt ? a.nextClusterRetryAt.toISOString() : null,
       technicalIssues: technicalItem?.issues ?? [],
-      technicalState: a.technicalIgnoredAt ? 'ignored' : (technicalItem?.state ?? null),
+      technicalState: technicalItem?.state ?? (a.technicalIgnoredAt ? 'ignored' : null),
       technicalIgnoredAt: a.technicalIgnoredAt?.toISOString() ?? null,
       technicalErrorReasons: {
-        ...(a.fetchStatus === 'failed' && a.fetchError ? { process: a.fetchError } : {}),
-        ...(a.aiStatus === 'failed' && a.aiError ? { ai: a.aiError } : {}),
-        ...(a.clusterStatus === 'failed' && a.clusterError ? { cluster: a.clusterError } : {}),
-        ...(pushFailureReason ? {
+        ...(a.fetchStatus === 'failed' && a.fetchError && !isTechnicalStageIgnored(a, 'process') ? { process: a.fetchError } : {}),
+        ...(a.aiStatus === 'failed' && a.aiError && !isTechnicalStageIgnored(a, 'ai') ? { ai: a.aiError } : {}),
+        ...(a.clusterStatus === 'failed' && a.clusterError && !isTechnicalStageIgnored(a, 'cluster') ? { cluster: a.clusterError } : {}),
+        ...(pushFailureReason && isPushOwner && !isTechnicalStageIgnored(a, 'push') ? {
           push: pushFailureReason.latestStatus === 'unknown'
             ? `投递结果未知${pushFailureReason.latestError ? `：${pushFailureReason.latestError}` : ''}；需要人工强制推送确认`
             : `推送失败：${pushFailureReason.webhookRemark || '投递目标'}${pushFailureReason.latestError ? `：${pushFailureReason.latestError}` : ''}`,

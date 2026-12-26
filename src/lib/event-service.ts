@@ -3,6 +3,7 @@ import { invalidatePublicArticleCache } from '@/lib/public-article-cache';
 import { refreshEventPublicPublication } from '@/lib/public-publication-service';
 import { isRepresentativeEligible as isReleaseRepresentativeEligible } from '@/lib/event-release-policy';
 import { eventDate } from '@/lib/event/event-representative';
+import { transitionPublicLifecycle } from '@/lib/public-state-transition';
 import {
   recalculateEvent,
   releaseRepresentativeOwnership,
@@ -24,6 +25,28 @@ export {
 
 const EVENT_MUTATION_TRANSACTION_OPTIONS = { maxWait: 10_000, timeout: 30_000 };
 
+async function recordReviewAudit(
+  client: Prisma.TransactionClient,
+  data: { articleId: string; kind: string; action: string; detail?: Record<string, unknown>; actor?: string },
+): Promise<void> {
+  const audit = (client as unknown as {
+    articleReviewAudit?: { create(args: unknown): Promise<unknown> };
+  }).articleReviewAudit;
+  await audit?.create({
+    data: {
+      articleId: data.articleId,
+      kind: data.kind,
+      action: data.action,
+      actor: data.actor ?? 'admin',
+      detail: JSON.stringify(data.detail ?? {}),
+    },
+  });
+}
+
+export function isClusterReviewMutable(article: { clusterStatus: string }): boolean {
+  return article.clusterStatus === 'needs_review';
+}
+
 async function refreshEventRepresentatives(client: Prisma.TransactionClient, eventIds: string[]): Promise<void> {
   for (const eventId of [...new Set(eventIds)]) await refreshEventPublicPublication(eventId, client);
 }
@@ -44,7 +67,7 @@ export async function confirmIndependentArticle(eventId: string, articleId: stri
     if (!article) return false;
     await tx.article.update({
       where: { id: articleId },
-      data: { clusterStatus: 'clustered', clusteredAt: new Date(), clusterError: null, skipReason: null },
+      data: { clusterStatus: 'clustered', clusteredAt: new Date(), clusterError: null },
     });
     await recalculateEvent(tx, eventId);
     await tx.eventClusterAudit.create({
@@ -58,7 +81,137 @@ export async function confirmIndependentArticle(eventId: string, articleId: stri
         evidence: JSON.stringify({ eventId }),
       },
     });
+    await recordReviewAudit(tx, { articleId, kind: 'cluster_review', action: 'confirm_independent', detail: { eventId } });
     await refreshEventRepresentatives(tx, [eventId]);
+    return true;
+  }, EVENT_MUTATION_TRANSACTION_OPTIONS);
+  if (updated) invalidatePublicArticleCache();
+  return updated;
+}
+
+/**
+ * 显式聚类复核确认入口：把待复核文章归入指定已确认事件，或确认其独立归属。
+ * 只处理 needs_review 文章且必须显式调用；普通 move/split/merge 不会自动确认。
+ */
+export async function confirmClusterReview(
+  articleId: string,
+  targetEventId?: string,
+  actor = 'admin',
+): Promise<boolean> {
+  const updated = await db.$transaction(async (tx) => {
+    const article = await tx.article.findUnique({
+      where: { id: articleId },
+      select: {
+        id: true, eventId: true, clusterStatus: true, aiStatus: true,
+        publishedAt: true, createdAt: true,
+      },
+    });
+    if (!article || article.clusterStatus !== 'needs_review' || article.aiStatus !== 'done' || !article.eventId) return false;
+    const sourceEventId = article.eventId;
+    const source = await tx.event.findUnique({
+      where: { id: sourceEventId },
+      select: { id: true, status: true, clusterReviewStatus: true, _count: { select: { articles: true } } },
+    });
+    if (!source || source.status !== 'active') return false;
+
+    if (targetEventId) {
+      if (targetEventId === sourceEventId) return false;
+      const target = await tx.event.findUnique({
+        where: { id: targetEventId },
+        select: { id: true, status: true, clusterReviewStatus: true },
+      });
+      if (!target || target.status !== 'active' || target.clusterReviewStatus !== 'confirmed') return false;
+      await tx.article.update({
+        where: { id: articleId, eventId: sourceEventId },
+        data: {
+          eventId: targetEventId,
+          clusterStatus: 'clustered',
+          clusteredAt: new Date(),
+          clusterError: null,
+          clusterRetryCount: 0,
+          nextClusterRetryAt: null,
+        },
+      });
+      await recalculateEvent(tx, sourceEventId);
+      await recalculateEvent(tx, targetEventId);
+      await tx.eventClusterAudit.create({
+        data: {
+          articleId,
+          assignedEventId: targetEventId,
+          candidateEventId: sourceEventId,
+          actor,
+          action: 'confirm_existing',
+          decisionSource: 'admin',
+          confidence: null,
+          evidence: JSON.stringify({ sourceEventId, targetEventId, explicit: true }),
+        },
+      });
+      await recordReviewAudit(tx, {
+        articleId, kind: 'cluster_review', action: 'confirm_existing', actor,
+        detail: { sourceEventId, targetEventId },
+      });
+      await refreshEventRepresentatives(tx, [sourceEventId, targetEventId]);
+      return true;
+    }
+
+    const seenAt = article.publishedAt ?? article.createdAt;
+    let assignedEventId = sourceEventId;
+    if (source._count.articles > 1) {
+      const created = await tx.event.create({
+        data: {
+          firstSeenAt: seenAt,
+          lastSeenAt: seenAt,
+          articleCount: 1,
+          clusterReviewStatus: 'confirmed',
+          representativeArticleId: null,
+        },
+        select: { id: true },
+      });
+      assignedEventId = created.id;
+      await tx.article.update({
+        where: { id: articleId, eventId: sourceEventId },
+        data: {
+          eventId: created.id,
+          clusterStatus: 'clustered',
+          clusteredAt: new Date(),
+          clusterError: null,
+          clusterRetryCount: 0,
+          nextClusterRetryAt: null,
+        },
+      });
+      await recalculateEvent(tx, sourceEventId);
+      await recalculateEvent(tx, created.id);
+    } else {
+      if (source.clusterReviewStatus !== 'pending') return false;
+      await tx.article.update({
+        where: { id: articleId, eventId: sourceEventId },
+        data: {
+          clusterStatus: 'clustered',
+          clusteredAt: new Date(),
+          clusterError: null,
+          clusterRetryCount: 0,
+          nextClusterRetryAt: null,
+        },
+      });
+      await recalculateEvent(tx, sourceEventId);
+    }
+    await tx.eventClusterAudit.create({
+      data: {
+        articleId,
+        assignedEventId,
+        candidateEventId: sourceEventId,
+        actor,
+        action: 'confirm_independent',
+        decisionSource: 'admin',
+        confidence: null,
+        evidence: JSON.stringify({ eventId: assignedEventId, sourceEventId, explicit: true }),
+      },
+    });
+    await recordReviewAudit(tx, {
+      articleId, kind: 'cluster_review', action: 'confirm_independent', actor,
+      detail: { eventId: assignedEventId, sourceEventId },
+    });
+    await refreshEventRepresentatives(tx, [sourceEventId, assignedEventId]);
     return true;
   }, EVENT_MUTATION_TRANSACTION_OPTIONS);
   if (updated) invalidatePublicArticleCache();
@@ -90,7 +243,8 @@ export async function moveArticleToEvent(sourceEventId: string, articleId: strin
       where: { id: articleId },
       data: {
         eventId: targetEventId,
-        clusterStatus: 'clustered',
+        // 普通移动只改归属，不替待复核文章完成人工复核。
+        clusterStatus: isClusterReviewMutable(article) ? 'needs_review' : 'clustered',
         clusteredAt: new Date(),
         clusterError: null,
       },
@@ -138,7 +292,7 @@ export async function setEventRepresentative(eventId: string, articleId: string)
       }),
     ]);
     if (event?.status !== 'active' || event.clusterReviewStatus !== 'confirmed' || !member || !isReleaseRepresentativeEligible(member)) return false;
-    await releaseRepresentativeOwnership(tx, eventId, articleId);
+    const releasedFrom = await releaseRepresentativeOwnership(tx, eventId, articleId);
     // 用关系条件把“仍属于该 Event”绑定到指针写入本身；若文章在读取后
     // 被移动，updateMany 不会更新代表指针，整个事务也会回滚。
     const pointerUpdate = await tx.event.updateMany({
@@ -169,7 +323,10 @@ export async function setEventRepresentative(eventId: string, articleId: string)
         evidence: JSON.stringify({ representativeArticleId: articleId }),
       },
     });
-    await refreshEventRepresentatives(tx, [eventId]);
+    for (const releasedEventId of releasedFrom) {
+      await recalculateEvent(tx, releasedEventId);
+    }
+    await refreshEventRepresentatives(tx, [eventId, ...releasedFrom]);
     return true;
   }, EVENT_MUTATION_TRANSACTION_OPTIONS);
   if (!updated) return false;
@@ -181,7 +338,7 @@ export async function mergeEvents(sourceEventId: string, targetEventId: string):
   if (!sourceEventId || !targetEventId || sourceEventId === targetEventId) return false;
   const result = await db.$transaction(async (tx) => {
     const [source, target] = await Promise.all([
-      tx.event.findUnique({ where: { id: sourceEventId }, select: { id: true, status: true, pushedAt: true, articles: { select: { id: true, aiStatus: true } } } }),
+      tx.event.findUnique({ where: { id: sourceEventId }, select: { id: true, status: true, pushedAt: true, publicStatus: true, publicPublishedAt: true, publicRevokedAt: true, articles: { select: { id: true, aiStatus: true } } } }),
       tx.event.findUnique({ where: { id: targetEventId }, select: { id: true, status: true, pushedAt: true, articles: { select: { aiStatus: true } } } }),
     ]);
     if (!source || !target || source.status !== 'active' || target.status !== 'active') return false;
@@ -202,6 +359,15 @@ export async function mergeEvents(sourceEventId: string, targetEventId: string):
         },
       });
     }
+    const sourceTransition = transitionPublicLifecycle(
+      {
+        publicStatus: source.publicStatus ?? 'unpublished',
+        publicPublishedAt: source.publicPublishedAt ?? null,
+        publicRevokedAt: source.publicRevokedAt ?? null,
+      },
+      false,
+      new Date(),
+    );
     await tx.event.update({
       where: { id: sourceEventId },
       data: {
@@ -211,13 +377,14 @@ export async function mergeEvents(sourceEventId: string, targetEventId: string):
         representativeArticleId: null,
         representativeManual: false,
         articleCount: 0,
-        publicStatus: 'revoked',
-        publicRevokedAt: new Date(),
+        publicStatus: sourceTransition.status,
+        publicPublishedAt: sourceTransition.publishedAt,
+        publicRevokedAt: sourceTransition.revokedAt,
         publicDateKey: '',
         publicSortAt: null,
       },
     });
-    // P0-5: 禁止复制 pushedAt — 合并后重新计算投递状态
+    // P0-5: 禁止复制 pushedAt — 合并后按目标继承投递状态（由 delivery 查询血缘），不复制 pushedAt
     await recalculateEvent(tx, targetEventId);
     await refreshEventRepresentatives(tx, [targetEventId]);
     return true;
@@ -243,11 +410,13 @@ export async function splitEventArticles(eventId: string, articleIds: string[]):
     // P1-7: 拆分也不能把未完成 AI 的文章挂入新 Event。
     if (articles.some((article) => article.aiStatus !== 'done')) return null;
     const dates = articles.map(eventDate);
+    const hasPendingReview = articles.some((article) => article.clusterStatus === 'needs_review');
     const created = await tx.event.create({
       data: {
         firstSeenAt: new Date(Math.min(...dates.map((date) => date.getTime()))),
         lastSeenAt: new Date(Math.max(...dates.map((date) => date.getTime()))),
         articleCount: articles.length,
+        clusterReviewStatus: hasPendingReview ? 'pending' : 'confirmed',
         representativeArticleId: null,
       },
       select: { id: true },
@@ -256,12 +425,15 @@ export async function splitEventArticles(eventId: string, articleIds: string[]):
       where: { id: { in: ids }, eventId },
       data: { eventId: created.id },
     });
-    // 人工拆分即确认新的 Event 归属；此处所有文章都已完成 AI。
+    // 人工拆分只改归属；未复核成员继续保持待复核，不自动释放。
     for (const article of articles) {
       if (article.aiStatus === 'done') {
         await tx.article.update({
           where: { id: article.id },
-          data: { clusterStatus: 'clustered', clusteredAt: new Date() },
+          data: {
+            clusterStatus: isClusterReviewMutable(article) ? 'needs_review' : 'clustered',
+            clusteredAt: new Date(),
+          },
         });
       }
     }

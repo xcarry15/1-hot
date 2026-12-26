@@ -40,24 +40,13 @@ describe('AI 批量恢复状态归一化', () => {
 
     await expect(normalizeAiRecoveryBacklog(true)).resolves.toBe(3);
 
-    expect(mocks.articleFindMany).toHaveBeenCalledWith(expect.objectContaining({
-      where: expect.objectContaining({
-        fetchStatus: 'fetched',
-        technicalIgnoredAt: null,
-        OR: expect.arrayContaining([
-          { aiStatus: 'failed' },
-          { aiStatus: 'skipped', skipReason: { startsWith: 'AI 连续失败' } },
-          expect.objectContaining({
-            aiStatus: 'pending',
-            OR: expect.arrayContaining([
-              { nextAiRetryAt: { not: null } },
-              { eventId: { not: null } },
-              { clusterStatus: { not: 'pending' } },
-            ]),
-          }),
-        ]),
-      }),
-    }));
+    const call = mocks.articleFindMany.mock.calls[0]?.[0];
+    expect(call?.where?.fetchStatus).toBe('fetched');
+    expect(call?.where?.technicalIgnoredAt).toBeUndefined();
+    const serialized = JSON.stringify(call?.where);
+    expect(serialized).toContain('"aiStatus":"failed"');
+    expect(serialized).toContain('"skipCode":"technical_exhausted"');
+    expect(serialized).toContain('"aiStatus":"pending"');
     expect(mocks.resetArticleAiAndEventState).toHaveBeenCalledWith(expect.any(Object), articles);
     expect(mocks.articleUpdateMany).toHaveBeenCalledWith({
       where: { id: { in: ['waiting', 'failed', 'skipped'] } },

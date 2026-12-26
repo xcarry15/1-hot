@@ -209,7 +209,7 @@ describe('markJobCompleted / markJobFailed', () => {
       where: expect.objectContaining({ id: 'job-comp', status: 'running' }),
       data: expect.objectContaining({
         status: 'succeeded',
-        result: JSON.stringify({ ok: true }),
+        result: JSON.stringify({ schemaVersion: 1, ok: true }),
         completedAt: expect.any(Date),
         heartbeatAt: expect.any(Date),
       }),

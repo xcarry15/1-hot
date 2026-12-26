@@ -105,6 +105,7 @@ async function rebuildScorePolicy(config: ScorePolicyConfig, signal?: AbortSigna
         contentScore: true,
         adProbability: true,
         isAd: true,
+        aiSnapshot: true,
         keywordMatched: true,
       },
     });
@@ -125,11 +126,23 @@ async function rebuildScorePolicy(config: ScorePolicyConfig, signal?: AbortSigna
           article.keywordMatched,
           config.keywordBonus,
         );
+        let aiSnapshot = article.aiSnapshot;
+        try {
+          const parsed = JSON.parse(article.aiSnapshot || '{}') as Record<string, unknown>;
+          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+            parsed.score = result.finalScore;
+            parsed.rawScore = result.rawScore;
+            aiSnapshot = JSON.stringify(parsed);
+          }
+        } catch {
+          // 非 JSON 历史快照保持原文，当前列评分仍按新策略重算。
+        }
         await tx.article.update({
           where: { id: article.id },
           data: {
             score: result.finalScore,
             rawScore: result.rawScore,
+            aiSnapshot,
             scorePolicyVersion: result.version,
             scorePolicySnapshot: buildScorePolicySnapshot(
               config.eventWeight,

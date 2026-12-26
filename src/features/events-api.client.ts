@@ -75,8 +75,9 @@ export async function confirmIndependentBatch(articleIds: string[]): Promise<Con
 export function pushEvent(
   eventId: string,
   mode: EventPushMode,
+  options: { confirmRisk?: boolean; confirmUnknown?: boolean } = {},
 ): Promise<{ message?: string }> {
   return requestJson<{ message?: string }>('POST', `/api/events/${encodeURIComponent(eventId)}/push`, {
-    body: { mode },
+    body: { mode, ...options },
   });
 }

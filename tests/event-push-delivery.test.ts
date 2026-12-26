@@ -174,8 +174,11 @@ describe('Event 推送门禁', () => {
       representativeArticleId: 'a1', pushRetryCount: 0, representativeArticle: representative(),
     });
     mocks.sendWebhook.mockResolvedValueOnce({ ok: false, retryCount: 0 });
-    await pushEventToFeishu('e1', 'repush_all');
-    expect(mocks.eventUpdate).toHaveBeenCalledWith({ where: { id: 'e1' }, data: { pushRetryCount: 1, nextPushRetryAt: null } });
+    await pushEventToFeishu('e1', 'repush_all', undefined, { confirmRisk: true });
+    expect(mocks.eventUpdate).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 'e1' },
+      data: expect.objectContaining({ pushRetryCount: 1, nextPushRetryAt: null }),
+    }));
   });
 
   it('没有 Event 的 Article 不能直接推送', async () => {
@@ -205,7 +208,7 @@ describe('Event 推送门禁', () => {
       representativeArticleId: 'a1', pushRetryCount: 0,
       representativeArticle: representative({ clusterStatus: 'failed' }),
     });
-    await expect(pushEventToFeishu('e1', 'repush_all')).resolves.toMatchObject({ status: 'failed' });
+    await expect(pushEventToFeishu('e1', 'repush_all', undefined, { confirmRisk: true })).resolves.toMatchObject({ status: 'failed' });
     expect(mocks.pushLogCreate).not.toHaveBeenCalled();
   });
 
@@ -300,7 +303,7 @@ describe('Event 推送门禁', () => {
       representativeArticleId: 'a1', pushRetryCount: 0,
       representativeArticle: representative(),
     });
-    await pushEventToFeishu('e1', 'repush_all');
+    await pushEventToFeishu('e1', 'repush_all', undefined, { confirmRisk: true });
     expect(mocks.pushLogCreate).toHaveBeenCalledTimes(2);
   });
 
@@ -328,7 +331,7 @@ describe('Event 推送门禁', () => {
     const targetId = `t-${computeUrlHash(url).slice(0, 8)}`;
     mocks.webhookConfigs = [{ url, remark: 'A', enabled: true }];
     mocks.eventFindUnique.mockResolvedValue({
-      id: 'e1', status: 'active', clusterReviewStatus: 'confirmed', pushedAt: new Date(),
+      id: 'e1', status: 'active', clusterReviewStatus: 'confirmed', pushedAt: null,
       representativeArticleId: 'a1', pushRetryCount: 0, nextPushRetryAt: null,
       representativeArticle: representative(),
     });
@@ -355,7 +358,7 @@ describe('Event 推送门禁', () => {
   it('投递中被取消也保留 unknown，取消错误继续传给 Job', async () => {
     mocks.webhookConfigs = [{ url: 'https://hook/a', remark: 'A', enabled: true }];
     mocks.eventFindUnique.mockResolvedValue({
-      id: 'e1', status: 'active', clusterReviewStatus: 'confirmed', pushedAt: new Date(),
+      id: 'e1', status: 'active', clusterReviewStatus: 'confirmed', pushedAt: null,
       representativeArticleId: 'a1', pushRetryCount: 0, nextPushRetryAt: null,
       representativeArticle: representative(),
     });
@@ -370,7 +373,7 @@ describe('Event 推送门禁', () => {
     const controller = new AbortController();
     mocks.webhookConfigs = [{ url: 'https://hook/a', remark: 'A', enabled: true }];
     mocks.eventFindUnique.mockResolvedValue({
-      id: 'e1', status: 'active', clusterReviewStatus: 'confirmed', pushedAt: new Date(),
+      id: 'e1', status: 'active', clusterReviewStatus: 'confirmed', pushedAt: null,
       representativeArticleId: 'a1', pushRetryCount: 0, nextPushRetryAt: null,
       representativeArticle: representative(),
     });
@@ -391,7 +394,7 @@ describe('Event 推送门禁', () => {
     const controller = new AbortController();
     mocks.webhookConfigs = [{ url: 'https://hook/a', remark: 'A', enabled: true }];
     mocks.eventFindUnique.mockResolvedValue({
-      id: 'e1', status: 'active', clusterReviewStatus: 'confirmed', pushedAt: new Date(),
+      id: 'e1', status: 'active', clusterReviewStatus: 'confirmed', pushedAt: null,
       representativeArticleId: 'a1', pushRetryCount: 0, nextPushRetryAt: null,
       representativeArticle: representative(),
     });
@@ -434,7 +437,7 @@ describe('Event 推送门禁', () => {
       eventId: 'e1', targetId, status: 'unknown', createdAt: new Date(), updatedAt: new Date(),
     }]);
     mocks.pushDeliveryUpsert.mockResolvedValue({ status: 'unknown', leaseOwner: '' });
-    await pushEventToFeishu('e1', 'repush_all');
+    await pushEventToFeishu('e1', 'repush_all', undefined, { confirmRisk: true });
     expect(mocks.sendWebhook).toHaveBeenCalledTimes(1);
   });
 
@@ -450,7 +453,7 @@ describe('Event 推送门禁', () => {
     mocks.pushDeliveryFindMany.mockResolvedValueOnce([]).mockResolvedValueOnce([{
       eventId: 'e1', targetId, status: 'unknown', createdAt: new Date(), updatedAt: new Date(),
     }]);
-    await expect(pushEventToFeishu('e1', 'repush_all')).resolves.toMatchObject({ status: 'failed', succeeded: 0 });
+    await expect(pushEventToFeishu('e1', 'repush_all', undefined, { confirmRisk: true })).resolves.toMatchObject({ status: 'failed', succeeded: 0 });
     expect(mocks.eventUpdate).not.toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({ pushedAt: expect.any(Date) }),
     }));

@@ -24,6 +24,9 @@ import { advanceJobProgress, startJobStage } from './job-progress';
 import { applyScorePolicy } from './score-policy';
 import { createHash } from 'node:crypto';
 import { buildAiResetDataForArticle } from './article-ai-reset';
+import { serializeBrands } from './shared/article-codecs';
+import { SKIP_CODES } from './article-skip-reason';
+import { withTechnicalStageIgnore } from './technical-ignore';
 import {
   buildArticleAiSnapshot,
   buildEffectiveScoreUpdate,
@@ -109,6 +112,8 @@ export const aiProcessSelect = {
   manualOverrides: true,
   aiSnapshot: true,
   manualCorrectedAt: true,
+  technicalIgnoredAt: true,
+  technicalIgnoredStages: true,
 } as const satisfies Prisma.ArticleSelect;
 
 type AiProcessRow = Prisma.ArticleGetPayload<{ select: typeof aiProcessSelect }>;
@@ -161,6 +166,8 @@ function normalizeAIProcessArticle(article: AiProcessArticle | MinimalAIProcessA
     manualOverrides: '[]',
     aiSnapshot: '{}',
     manualCorrectedAt: null,
+    technicalIgnoredAt: null,
+    technicalIgnoredStages: '',
     aiRetryCount: article.aiRetryCount ?? 0,
     eventId: null,
   };
@@ -248,7 +255,7 @@ async function deepAnalyze(article: AiProcessArticle, settings: AIAnalysisPolicy
       category: parsed.category,
       contentScore: parsed.content_score,
       summary: parsed.summary,
-      brand: JSON.stringify(parsed.brand),
+      brand: serializeBrands(parsed.brand),
       eventSubjects: parsed.event_subjects,
       eventAction: parsed.event_action,
       eventObject: parsed.event_object,
@@ -307,6 +314,15 @@ export async function processWithAI(
       data: {
         aiStatus: 'skipped',
         skipReason: `内容不足（< ${MIN_MEANINGFUL_CHARS} 字符）`,
+        skipCode: SKIP_CODES.contentShort,
+        eventSubjects: '[]',
+        eventAction: '',
+        eventObject: '',
+        eventKey: '',
+        eventKeyConfidence: 0,
+        lowConfidenceReviewStatus: 'pending',
+        lowConfidenceReviewedAt: null,
+        lowConfidenceReviewedBy: '',
       },
     });
     return { status: 'skipped' };
@@ -409,7 +425,7 @@ export async function processWithAI(
         relevance: effective.relevance,
         category: effective.category,
         summary: effective.summary,
-        brand: effective.brand,
+        brand: serializeBrands(effective.brand),
         eventSubjects: noValue ? '[]' : serializeEventSubjects(effectiveIdentity.subjects),
         eventAction: noValue ? '' : effectiveIdentity.action,
         eventObject: noValue ? '' : effectiveIdentity.object,
@@ -435,8 +451,13 @@ export async function processWithAI(
         aiSnapshot: buildArticleAiSnapshot(aiSnapshot),
         aiRetryCount: 0,
         nextAiRetryAt: null,
+        ...withTechnicalStageIgnore(article, 'ai', false),
         // 软文与其它价值门槛分开记录，避免工作台把同一原因显示成两个标签。
         skipReason: noValue ? (effective.isAd ? '软文' : '无价值') : null,
+        skipCode: noValue ? (effective.isAd ? SKIP_CODES.ad : SKIP_CODES.noValue) : '',
+        lowConfidenceReviewStatus: 'pending',
+        lowConfidenceReviewedAt: null,
+        lowConfidenceReviewedBy: '',
       },
     });
     return { status: noValue ? 'skipped' : 'done' };
@@ -484,7 +505,15 @@ export async function processWithAI(
           aiRetryCount: retryCount,
           nextAiRetryAt: null,
           skipReason: `AI 连续失败 ${retryCount} 次，已放弃`,
-          ...(parseManualOverrides(article.manualOverrides).includes('summary') ? {} : { summary: '[AI 处理失败]' }),
+          skipCode: SKIP_CODES.technicalExhausted,
+          ...withTechnicalStageIgnore(article, 'ai', false),
+          eventSubjects: '[]',
+          eventAction: '',
+          eventObject: '',
+          eventKey: '',
+          eventKeyConfidence: 0,
+          clusterStatus: 'pending',
+          eventId: null,
         },
       });
     } else {
@@ -497,7 +526,6 @@ export async function processWithAI(
           aiError: aiFailure?.message.slice(0, 1000) || 'AI 分析未返回有效结果',
           aiRetryCount: retryCount,
           nextAiRetryAt: new Date(Date.now() + backoffMs),
-          ...(parseManualOverrides(article.manualOverrides).includes('summary') ? {} : { summary: '[AI 处理失败]' }),
         },
       });
     }
@@ -536,7 +564,7 @@ export async function reprocessWithAI(
     data: {
       ...buildAiResetDataForArticle(articleData),
       fetchStatus: articleData.fetchStatus === 'failed' ? 'pending' : undefined,
-      technicalIgnoredAt: null,
+      ...withTechnicalStageIgnore(articleData, 'ai', false),
     },
   });
   const result = await processWithAI({ ...toAiProcessArticle(articleData), aiStatus: 'pending', aiRetryCount: 0 }, signal);

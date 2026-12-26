@@ -7,7 +7,7 @@ import { StepIndicator, SkipBadge } from './step-indicator'
 import type { ArticleProgress } from './types'
 import type { ArticleWorkspacePanel } from '@/components/article-workspace'
 import { preloadArticleWorkspace } from '@/components/article-workspace-drawer'
-import { getBusinessSkipLabel } from '@/lib/article-pipeline-status'
+import { getBusinessSkipLabel, isTechnicalSkipReason } from '@/lib/article-pipeline-status'
 import { CRAWL_LOG_ROW_HOVER_CLASS } from './styles'
 
 // ========== Article Row ==========
@@ -66,13 +66,13 @@ export const ArticleRow = memo(function ArticleRow({
 
   const nextAction = useMemo(() => article.process === 'failed'
     ? { step: 'process' as const, label: '重试处理' }
-    : article.ai === 'failed' || (article.ai === 'skipped' && article.skipReason?.startsWith('AI 连续失败'))
+    : article.ai === 'failed' || (article.ai === 'skipped' && isTechnicalSkipReason(article.skipReason, article.skipCode))
       ? { step: 'ai' as const, label: '重试 AI' }
       : article.cluster === 'failed'
         ? { step: 'cluster' as const, label: '重试聚类' }
         : article.push === 'failed'
           ? { step: 'push' as const, label: article.pushRetryAt && new Date(article.pushRetryAt) > new Date() ? '等待重试' : '重试投递' }
-          : null, [article.ai, article.cluster, article.process, article.push, article.pushRetryAt, article.skipReason])
+          : null, [article.ai, article.cluster, article.process, article.push, article.pushRetryAt, article.skipReason, article.skipCode])
 
   const handleNextAction = useCallback(() => {
     if (!nextAction) return
@@ -95,6 +95,7 @@ export const ArticleRow = memo(function ArticleRow({
   const businessAiSkipLabel = getBusinessSkipLabel(
     article.skipReason,
     article.anomalyLabels?.includes('ad') ?? false,
+    article.skipCode,
   )
   const businessAiSkipped = article.ai === 'skipped' && businessAiSkipLabel !== null
   const loadingByStep = { process: processLoading, cluster: clusterLoading, ai: aiLoading, push: pushLoading }
@@ -206,7 +207,7 @@ export const ArticleRow = memo(function ArticleRow({
           </>
         )}
         {(isSkipped || article.ai === 'skipped') && article.skipReason && (
-          <SkipBadge reason={article.skipReason} />
+          <SkipBadge reason={article.skipReason} skipCode={article.skipCode} />
         )}
         {article.technicalState === 'waiting' && (
           <span className={`${ARTICLE_BADGE_CLASS} bg-slate-600`} title={article.aiRetryAt ? `将在 ${new Date(article.aiRetryAt).toLocaleString('zh-CN')} 自动继续 AI 分析` : '等待 AI 服务恢复'}>AI 等待</span>

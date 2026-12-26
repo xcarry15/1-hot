@@ -2,7 +2,7 @@ import type { Prisma } from '@prisma/client';
 import { reprocessWithAI } from './ai';
 import { refetchArticle } from './article-refetch-service';
 import { db } from './db';
-import { LOW_ANALYSIS_CONFIDENCE_FILTER } from '@/contracts/ai-confidence';
+import { PENDING_LOW_ANALYSIS_CONFIDENCE_FILTER } from '@/contracts/ai-confidence';
 import { clusterArticle, markClusterFailure } from './event-clustering-service';
 import { recalculateEventsInTransaction } from './event/event-recalculation-service';
 import { refreshEventPublicPublication, refreshPublicPublication } from './public-publication-service';
@@ -13,6 +13,7 @@ import type { SingleWorkflowIntent, SingleWorkflowStart } from './execution-type
 import { startJobStage, advanceJobProgress } from './job-progress';
 import { runStages } from './pipeline/stage-runner';
 import { getFailedPushTargets, pushArticleToFeishu } from './push/delivery';
+import { withTechnicalStageIgnore } from '@/lib/technical-ignore';
 
 export async function validateSingleArticleWorkflow(
   articleId: string,
@@ -21,7 +22,7 @@ export async function validateSingleArticleWorkflow(
 ): Promise<{ ok: true; version: Date } | { ok: false; status: 404 | 409; reason: string }> {
   const article = await db.article.findUnique({
     where: { id: articleId },
-    select: { updatedAt: true, fetchStatus: true, clusterStatus: true, aiStatus: true, skipReason: true, eventId: true, event: { select: { pushedAt: true, nextPushRetryAt: true, pushRetryCount: true } } },
+    select: { updatedAt: true, fetchStatus: true, clusterStatus: true, aiStatus: true, skipReason: true, skipCode: true, eventId: true, event: { select: { pushedAt: true, nextPushRetryAt: true, pushRetryCount: true } } },
   });
   if (!article) return { ok: false, status: 404, reason: '文章不存在' };
   if (intent === 'regenerate') {
@@ -34,7 +35,7 @@ export async function validateSingleArticleWorkflow(
   if (startAt === 'cluster' && article.clusterStatus !== 'failed') {
     return { ok: false, status: 409, reason: '聚类未失败，不能执行技术重试' };
   }
-  if (startAt === 'ai' && article.aiStatus !== 'failed' && !(article.aiStatus === 'skipped' && article.skipReason?.startsWith('AI 连续失败'))) {
+  if (startAt === 'ai' && article.aiStatus !== 'failed' && !(article.aiStatus === 'skipped' && (article.skipCode ? article.skipCode === 'technical_exhausted' : article.skipReason?.startsWith('AI 连续失败')))) {
     return { ok: false, status: 409, reason: 'AI 当前不是可恢复失败，不能执行技术重试' };
   }
   if (startAt === 'push') {
@@ -65,7 +66,7 @@ export async function validateBatchArticleRegeneration(
   const eligibleCount = await db.article.count({
     where: {
       id: { in: ids },
-      ...LOW_ANALYSIS_CONFIDENCE_FILTER,
+      ...PENDING_LOW_ANALYSIS_CONFIDENCE_FILTER,
     },
   });
   if (eligibleCount !== ids.length) {
@@ -95,14 +96,21 @@ async function claimSingleArticleWorkflow(
     if (startAt === 'ai') {
       where.OR = [
         { aiStatus: 'failed' },
-        { aiStatus: 'skipped', skipReason: { startsWith: 'AI 连续失败' } },
+        { aiStatus: 'skipped', skipCode: 'technical_exhausted' },
+        { aiStatus: 'skipped', skipCode: '', skipReason: { startsWith: 'AI 连续失败' } },
       ];
     }
     if (startAt === 'push') where.eventId = { not: null };
   }
+  const ignoreState = await db.article.findUnique({
+    where: { id: articleId },
+    select: { technicalIgnoredAt: true, technicalIgnoredStages: true },
+  });
+  if (!ignoreState) return false;
+  const stage = startAt === 'push' ? 'push' : startAt;
   const claimed = await db.article.updateMany({
     where,
-    data: { technicalIgnoredAt: null },
+    data: withTechnicalStageIgnore(ignoreState, stage, false),
   });
   return claimed.count === 1;
 }

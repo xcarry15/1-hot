@@ -190,10 +190,31 @@ jobs:
             -o TCPKeepAlive=yes
             -o ConnectTimeout=30
           )
-          scp "${SSH_OPTS[@]}" -P "$DEPLOY_PORT" "/tmp/$RELEASE_ARCHIVE_NAME" \
-            "$DEPLOY_USER@$DEPLOY_HOST:/tmp/$RELEASE_ARCHIVE_NAME"
-          ssh "${SSH_OPTS[@]}" -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" \
-            "APP_DIR='$APP_DIR' RELEASE_ARCHIVE='/tmp/$RELEASE_ARCHIVE_NAME' RESET_PRODUCTION='$RESET_PRODUCTION' RESET_PRODUCTION_CONFIRM='$RESET_PRODUCTION_CONFIRM' bash -s" \
+          host="$DEPLOY_USER@$DEPLOY_HOST"
+          remote() { ssh "${SSH_OPTS[@]}" -p "$DEPLOY_PORT" "$host" "$@"; }
+          payload=$(mktemp -d)
+          tar -xzf "/tmp/$RELEASE_ARCHIVE_NAME" -C "$payload"
+          test -z "$(find "$payload" ! -type d ! -type f -print -quit)"
+          digest=$(cd "$payload" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)
+          stage=$(remote 'command -v rsync >/dev/null && mktemp -d /tmp/hot-XXXXXXXXXXXX')
+          [[ $stage =~ ^/tmp/hot-[a-zA-Z0-9]{12}$ ]]
+          trap 'rm -rf -- "$payload"; remote "rm -rf -- $stage" || true' EXIT
+          printf -v transport '%q ' ssh "${SSH_OPTS[@]}" -p "$DEPLOY_PORT"
+          basis=()
+          if remote "test -d '$APP_DIR/current'"; then
+            basis=(--copy-dest="$APP_DIR/current")
+          fi
+          rsync -rpcz --timeout=180 --partial-dir=.rsync-partial --no-whole-file --stats \
+            -e "$transport" "${basis[@]}" "$payload/" "$host:$stage/tree/"
+          remote bash -s -- "$stage" "$digest" "$GITHUB_SHA" <<'CHECK'
+          set -euo pipefail
+          cd "$1/tree"
+          test -z "$(find . ! -type d ! -type f -print -quit)"
+          test "$(find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)" = "$2"
+          test "$(cat .release-revision)" = "$3"
+          tar -czf "$1/release.tgz" .
+          CHECK
+          remote "APP_DIR='$APP_DIR' RELEASE_ARCHIVE='$stage/release.tgz' RESET_PRODUCTION='$RESET_PRODUCTION' RESET_PRODUCTION_CONFIRM='$RESET_PRODUCTION_CONFIRM' bash -s" \
             < scripts/deploy-production.sh
 
       - name: Verify deployed revision

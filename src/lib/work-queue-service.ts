@@ -1,5 +1,5 @@
 import {
-  LOW_ANALYSIS_CONFIDENCE_FILTER,
+  PENDING_LOW_ANALYSIS_CONFIDENCE_FILTER,
 } from '@/contracts/ai-confidence';
 import { CLUSTER_REVIEW_FILTER, HUMAN_ATTENTION_FILTER } from '@/lib/article-attention';
 import { db } from '@/lib/db';
@@ -12,7 +12,7 @@ export async function getWorkQueueSummary() {
     db.$transaction([
       db.article.count({ where: HUMAN_ATTENTION_FILTER }),
       db.article.count({ where: CLUSTER_REVIEW_FILTER }),
-      db.article.count({ where: LOW_ANALYSIS_CONFIDENCE_FILTER }),
+      db.article.count({ where: PENDING_LOW_ANALYSIS_CONFIDENCE_FILTER }),
     ]),
   ]);
   const [humanTotal, clusterReview, lowConfidence] = humanCounts;

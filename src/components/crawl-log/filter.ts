@@ -53,7 +53,7 @@ function hasAdLabel(article: ArticleProgress): boolean {
 }
 
 function getArticleBusinessSkipLabel(article: ArticleProgress) {
-  return getBusinessSkipLabel(article.skipReason, hasAdLabel(article))
+  return getBusinessSkipLabel(article.skipReason, hasAdLabel(article), article.skipCode)
 }
 
 function hasBusinessAnomaly(article: ArticleProgress): boolean {
@@ -93,7 +93,7 @@ export function getArticleFilterBucket(article: ArticleProgress): ArticleFilterB
   if (
     (article.technicalIssues?.length ?? 0) > 0
     || isArticleFailed(article)
-    || Boolean(isTechnicalSkipReason(article.skipReason) && (article.crawl === 'skipped' || article.ai === 'skipped'))
+    || Boolean(isTechnicalSkipReason(article.skipReason, article.skipCode) && (article.crawl === 'skipped' || article.ai === 'skipped'))
   ) return 'anomaly-failure'
   if (article.push === 'done') return 'normal-pushed'
   // 一级“正常”以公开端事实为准。公开文章即使有业务提示标签，也应计入

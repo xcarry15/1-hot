@@ -17,7 +17,7 @@ describe('article-service filters', () => {
     expect(buildArticleListWhere({ anomaly: 'needs_attention' })).toEqual({
       AND: [{ OR: [
         { clusterStatus: 'needs_review' },
-        { aiStatus: 'done', aiConfidence: { lt: 70 } },
+        { aiStatus: 'done', aiConfidence: { lt: 70 }, lowConfidenceReviewStatus: 'pending' },
       ] }],
     });
   });

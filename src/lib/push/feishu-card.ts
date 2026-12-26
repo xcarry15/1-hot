@@ -32,6 +32,8 @@ export interface FeishuCardArticleInput {
   aiStatus: string;
   isAd: boolean;
   createdAt?: string | Date;
+  eventId?: string | null;
+  sourceId?: string | null;
 }
 
 export interface FeishuCardRelated {
@@ -156,7 +158,10 @@ export function buildFeishuCard(
       tag: 'button',
       text: { tag: 'plain_text', content: '查看原文' },
       type: 'default',
-      url: buildFeishuOriginalUrl(article.id, article.url),
+      url: buildFeishuOriginalUrl(article.id, article.url, {
+        eventId: article.eventId,
+        sourceId: article.sourceId,
+      }),
     });
   }
 

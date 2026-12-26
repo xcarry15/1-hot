@@ -56,6 +56,7 @@ import {
 import { JOB_TYPE_VALUES, parseJsonObject } from '@/contracts/state';
 import type { JobExecutor, JobType } from './execution-types';
 import { normalizeAiRecoveryBacklog } from './pipeline/ai-recovery';
+import { withJobResultSchema } from './job-result';
 
 export type { JobType } from './execution-types';
 export {
@@ -388,6 +389,10 @@ async function executeFullJob(
   }
   const skipCollect = payload.skipCollect === true;
   const forceRetry = payload.forceRetry === true;
+  // full 任务在启动时固化当时启用来源范围，后续设置变化不改写本次任务归因。
+  const runtimeSourceIds = skipCollect
+    ? []
+    : (await db.source.findMany({ where: { enabled: true, deletedAt: null }, select: { id: true } })).map((source) => source.id);
   // 人工“运行全流程”与单篇“全量重跑”使用同一恢复语义：先清理 AI/Event/
   // 聚类残留并把正文置为待重新获取，随后再进入 process -> ai -> cluster。
   const recoveredAiArticles = await normalizeAiRecoveryBacklog(forceRetry, new Date(), signal);
@@ -449,14 +454,14 @@ async function executeFullJob(
       if (jobId) await assertJobNotCancelled(jobId);
     },
   });
-  const result: Record<string, unknown> = { stages, stageDurationsMs, recoveredAiArticles };
+  const result: Record<string, unknown> = { stages, stageDurationsMs, recoveredAiArticles, sourceIds: runtimeSourceIds };
   if (!pushEnabled) {
     result.pushSkipped = true;
     result.reason = 'push_mode is not realtime';
   } else {
     result.pushResult = stages.push;
   }
-  return result;
+  return withJobResultSchema(result);
 }
 
 function isRunnableJobType(type: string): type is JobType {

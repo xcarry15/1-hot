@@ -23,6 +23,7 @@ import {
   resetArticleAiAndEventState,
 } from '@/lib/article-ai-reset';
 import { buildAiResetWhere, type AiResetAction } from '@/lib/ai-queue-policy';
+import { contentShortSkipWhere } from '@/lib/article-skip-reason';
 import { runExportDataMaintenance } from '@/lib/export/export-service';
 import type { Prisma } from '@prisma/client';
 
@@ -65,7 +66,7 @@ export async function getCleanupStats(): Promise<CleanupStats> {
       where: {
         score: { lt: 40 },
         aiStatus: 'skipped',
-        skipReason: { startsWith: '内容不足' },
+        ...contentShortSkipWhere(),
       },
     }),
     db.article.count({ where: { event: { is: { pushedAt: { not: null } } } } }),
@@ -207,7 +208,7 @@ export async function deleteLowQualityArticles() {
     where: {
       score: { lt: 40 },
       aiStatus: 'skipped',
-      skipReason: { startsWith: '内容不足' },
+      ...contentShortSkipWhere(),
     },
     select: { id: true },
   });

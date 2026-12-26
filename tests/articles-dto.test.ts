@@ -41,6 +41,8 @@ function articleRecord(): Omit<ArticleDetailRecord, 'source' | 'pushLogs'> {
     aiError: null,
     clusterError: null,
     skipReason: null,
+    skipCode: '',
+    lowConfidenceReviewStatus: 'pending',
     isAd: false,
     publicOverride: 'auto',
     publicStatus: 'published',

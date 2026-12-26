@@ -45,6 +45,9 @@ export function selectRepresentativeCandidate(articles: RepresentativeCandidate[
 function compareRepresentative(left: RepresentativeCandidate, right: RepresentativeCandidate): number {
   const ready = Number(isReleaseRepresentativeEligible(right)) - Number(isReleaseRepresentativeEligible(left));
   if (ready !== 0) return ready;
+  // 优先可公开来源的合格成员，避免关闭公开的来源抢占代表导致其它合格成员无法公开。
+  const publicSource = Number(right.source.publicEnabled) - Number(left.source.publicEnabled);
+  if (publicSource !== 0) return publicSource;
   // 有正常报道时，保留的宣传稿不能抢占代表并使整个 Event 被广告门禁隐藏。
   const ad = Number(left.isAd) - Number(right.isAd);
   if (ad !== 0) return ad;

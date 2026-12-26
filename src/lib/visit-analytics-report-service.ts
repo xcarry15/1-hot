@@ -48,12 +48,17 @@ export async function getVisitAnalyticsReport(start: string, end: string, compar
     db.$queryRaw<Array<{ day: string; visitors: bigint; views: bigint }>>`SELECT "dateKey" AS day, COUNT(DISTINCT "visitorId") AS visitors, SUM(CASE WHEN kind = 'page' THEN 1 ELSE 0 END) AS views FROM visit_events WHERE "dateKey" >= ${start} AND "dateKey" <= ${end} GROUP BY "dateKey" ORDER BY "dateKey"`,
     db.$queryRaw<CountRow[]>`SELECT channel AS label, COUNT(*) AS visits, COUNT(DISTINCT "visitorId") AS visitors FROM visit_sessions WHERE "dateKey" >= ${start} AND "dateKey" <= ${end} GROUP BY channel ORDER BY visits DESC`,
     db.$queryRaw<CountRow[]>`SELECT region || ' / ' || city AS label, COUNT(*) AS visits, COUNT(DISTINCT "visitorId") AS visitors FROM visit_sessions WHERE "dateKey" >= ${start} AND "dateKey" <= ${end} GROUP BY region, city ORDER BY visits DESC`,
-    db.$queryRaw<Array<{ label: string; count: bigint }>>`SELECT MAX("toolName") AS label, SUM(clicks) AS count FROM visit_tool_daily WHERE "dateKey" >= ${start} AND "dateKey" <= ${end} GROUP BY "toolId" ORDER BY count DESC`,
+    db.$queryRaw<Array<{ toolId: string; label: string; count: bigint }>>`SELECT "toolId" AS toolId, (SELECT d2."toolName" FROM visit_tool_daily d2 WHERE d2."toolId" = visit_tool_daily."toolId" ORDER BY d2."dateKey" DESC LIMIT 1) AS label, SUM(clicks) AS count FROM visit_tool_daily WHERE "dateKey" >= ${start} AND "dateKey" <= ${end} GROUP BY "toolId" ORDER BY count DESC`,
     db.eventInteractionDaily.groupBy({ by: ['eventId'], where: { dateKey: { gte: start, lte: end } }, _sum: { viewCount: true, originalClickCount: true } }),
     db.eventInteractionDaily.groupBy({ by: ['dateKey'], where: { dateKey: { gte: start, lte: end } }, _sum: { viewCount: true, originalClickCount: true, feishuClickCount: true } }),
     db.visitToolDaily.groupBy({ by: ['dateKey'], where: { dateKey: { gte: start, lte: end } }, _sum: { clicks: true } }),
     previousPromise,
   ]);
+  const toolIds = tools.slice(0, 30).map((x) => x.toolId);
+  const toolRows = toolIds.length > 0
+    ? await db.toolDirectoryItem.findMany({ where: { id: { in: toolIds } }, select: { id: true, name: true } })
+    : [];
+  const toolNames = new Map(toolRows.map((row) => [row.id, row.name]));
   const sessions = await db.visitSession.groupBy({ by: ['dateKey'], where: { dateKey: { gte: start, lte: end } }, _count: { _all: true } });
   const ranked = articles.filter((x) => (x._sum.viewCount ?? 0) > 0 || (x._sum.originalClickCount ?? 0) > 0)
     .sort((a, b) => (b._sum.viewCount ?? 0) - (a._sum.viewCount ?? 0)
@@ -121,7 +126,7 @@ export async function getVisitAnalyticsReport(start: string, end: string, compar
     }),
     channels: channels.map((x) => ({ label: x.label, visits: numeric(x.visits), visitors: numeric(x.visitors) })),
     regions: regions.map((x) => ({ label: x.label, visits: numeric(x.visits), visitors: numeric(x.visitors) })),
-    tools: tools.slice(0, 30).map((x) => ({ label: x.label, count: numeric(x.count) })),
+    tools: tools.slice(0, 30).map((x) => ({ label: toolNames.get(x.toolId) ?? x.label, count: numeric(x.count) })),
     topViewedArticles,
   };
 }

@@ -27,7 +27,8 @@ import {
 } from '@/lib/job-progress';
 import { recordDiscardedItem } from '@/lib/pipeline/discarded-items';
 import { recordKeywordCandidates } from '@/lib/keyword-candidate-service';
-import { refreshPublicPublication } from '@/lib/public-publication-service';
+import { updateArticlePublicationMetadata } from '@/lib/article-metadata-service';
+import { notIgnoredForTechnicalStage } from '@/lib/technical-ignore';
 import { invalidatePublicArticleCache } from '@/lib/public-article-cache';
 import { persistArticleKeywordMatch } from '@/lib/keyword-hit-service';
 
@@ -46,8 +47,17 @@ export async function processAllPending(signal?: AbortSignal, jobId?: string, fo
   await assertWorkerCanWrite(signal);
 
   // 重置"已抓取但正文为空"的文章，让它们重新进详情页流程。
+  // 只恢复尚未归属/未公开的空正文历史文章；已归属或已公开文章不得被常规 process 静默降级。
   await db.article.updateMany({
-    where: { ...AUTOMATIC_ARTICLE_SOURCE_FILTER, cleanContent: '', fetchStatus: 'fetched', technicalIgnoredAt: null },
+    where: {
+      ...AUTOMATIC_ARTICLE_SOURCE_FILTER,
+      cleanContent: '',
+      fetchStatus: 'fetched',
+      ...notIgnoredForTechnicalStage('process'),
+      eventId: null,
+      clusterStatus: 'pending',
+      publicStatus: 'unpublished',
+    },
     data: { fetchStatus: 'pending', fetchError: null },
   });
 
@@ -59,13 +69,17 @@ export async function processAllPending(signal?: AbortSignal, jobId?: string, fo
       ...AUTOMATIC_ARTICLE_SOURCE_FILTER,
       fetchStatus: 'failed',
       fetchRetryCount: { lt: PROCESS_MAX_RETRIES },
-      technicalIgnoredAt: null,
+      ...notIgnoredForTechnicalStage('process'),
       ...(forceRetry ? {} : { nextFetchRetryAt: { lte: new Date() } }),
     },
     data: { fetchStatus: 'pending' },
   });
 
-  const pendingWhere = { ...AUTOMATIC_ARTICLE_SOURCE_FILTER, fetchStatus: 'pending' as const, technicalIgnoredAt: null };
+  const pendingWhere = {
+    ...AUTOMATIC_ARTICLE_SOURCE_FILTER,
+    fetchStatus: 'pending' as const,
+    ...notIgnoredForTechnicalStage('process'),
+  };
   const total = await db.article.count({ where: pendingWhere });
   if (jobId) await startJobStage(jobId, { stage: 'process', total });
   let processed = 0;
@@ -195,7 +209,7 @@ export async function repairPublishedDates(signal?: AbortSignal): Promise<void> 
     let cursor: { createdAt: Date; id: string } | null = null;
     while (true) {
       await assertWorkerCanWrite(signal);
-      const page: Array<Pick<Article, 'id' | 'title' | 'rawContent' | 'publishedAt' | 'createdAt'>> = await db.article.findMany({
+      const page: Array<Pick<Article, 'id' | 'title' | 'rawContent' | 'publishedAt' | 'createdAt' | 'eventId'>> = await db.article.findMany({
         where: {
           ...AUTOMATIC_ARTICLE_SOURCE_FILTER,
           fetchStatus: 'fetched',
@@ -210,7 +224,7 @@ export async function repairPublishedDates(signal?: AbortSignal): Promise<void> 
             }],
           } : {}),
         },
-        select: { id: true, title: true, rawContent: true, publishedAt: true, createdAt: true },
+        select: { id: true, title: true, rawContent: true, publishedAt: true, createdAt: true, eventId: true },
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         take: REPAIR_BATCH_SIZE,
       });
@@ -229,11 +243,12 @@ export async function repairPublishedDates(signal?: AbortSignal): Promise<void> 
                 await assertWorkerCanWrite(signal);
                 await db.$transaction(async (tx) => {
                   await assertWorkerCanWrite(signal);
-                  await tx.article.update({
-                    where: { id: article.id },
-                    data: { publishedAt: detailDate },
+                  await updateArticlePublicationMetadata(article.id, { publishedAt: detailDate }, {
+                    eventId: article.eventId ?? null,
+                    client: tx,
+                    refreshProjection: true,
+                    contentChanged: true,
                   });
-                  await refreshPublicPublication(article.id, tx, { contentChanged: true });
                   await assertWorkerCanWrite(signal);
                 }, { maxWait: 10_000, timeout: 10_000 });
                 invalidatePublicArticleCache();

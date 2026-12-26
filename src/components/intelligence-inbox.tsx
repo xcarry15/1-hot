@@ -280,15 +280,14 @@ export default function IntelligenceInbox({
     refreshSelectedEvent, refreshAfterMutation,
   });
 
-  const recommendedAudit = eventDetail?.audits.find(
-    (audit) =>
-      audit.articleId === detail?.id &&
-      audit.actor === "system" &&
-      (audit.action === "create" || audit.action === "fallback_create") &&
-      audit.candidateEventId !== eventDetail?.id &&
-      audit.candidateEvent?.status === "active",
-  ) ?? null;
-  const recommendedEventId = recommendedAudit?.candidateEventId ?? null;
+  const recommendedEventId = eventDetail?.recommendedCandidateEventId ?? null;
+  const recommendedAudit = recommendedEventId
+    ? eventDetail?.audits.find((audit) => (
+        audit.articleId === detail?.id &&
+        audit.candidateEventId === recommendedEventId &&
+        audit.candidateEvent?.representativeArticle != null
+      )) ?? null
+    : null;
   const recommendedEvent = recommendedAudit?.candidateEvent ?? null;
 
   const toggleSplitSelection = useCallback((articleId: string) => {

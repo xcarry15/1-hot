@@ -123,7 +123,7 @@ describe('真实 SQLite 的 Job 执行所有权', () => {
     await expect(executionLease.renewJobLease(second!)).resolves.toBe(true);
     await jobContext.runWithJobLease(second!, () => jobProgress.markJobCompleted('j1', { current: true }));
     expect(await db.job.findUnique({ where: { id: 'j1' } })).toMatchObject({
-      status: 'succeeded', attempt: 2, leaseOwner: '', result: '{"current":true}',
+      status: 'succeeded', attempt: 2, leaseOwner: '', result: '{"schemaVersion":1,"current":true}',
     });
   });
 
@@ -912,7 +912,7 @@ describe('真实 SQLite 的代表与公开状态恢复', () => {
       await db.event.update({ where: { id: 'e1' }, data: { pushedAt: new Date() } });
       for (const expected of ['failed', 'completed', 'failed', 'completed']) {
         const mode = expected === 'failed' ? 'repush_all' : 'retry_failed';
-        expect((await pushEventToFeishu('e1', mode)).status).toBe(expected);
+        expect((await pushEventToFeishu('e1', mode, undefined, { confirmRisk: true })).status).toBe(expected);
       }
       expect(send).toHaveBeenCalledTimes(4);
       expect(await db.pushDelivery.findFirst({ where: { mode: 'retry_failed' } }))
@@ -936,11 +936,55 @@ describe('真实 SQLite 的代表与公开状态恢复', () => {
     const { resetAiBatch } = await import('@/lib/maintenance-service');
     expect(await resetAiBatch('reset-ai')).toEqual({ processed: 100, nextCursor: 'a1' });
     expect(await db.event.findUniqueOrThrow({ where: { id: 'e1' } })).toMatchObject({
-      representativeArticleId: 'a2', publicStatus: 'unpublished', publicSortAt: null,
+      representativeArticleId: 'a2', publicStatus: 'revoked', publicSortAt: null,
     });
     expect(await db.article.findUniqueOrThrow({ where: { id: 'a1' } })).toMatchObject({
       eventId: null, publicStatus: 'unpublished', publicPublishedAt: null,
     });
+  });
+
+  it('待复核成员显式独立确认会拆分到新事件并留审计', async () => {
+    await db.article.update({ where: { id: 'a2' }, data: { clusterStatus: 'needs_review' } });
+    const { confirmClusterReview } = await import('@/lib/event-service');
+    await expect(confirmClusterReview('a2')).resolves.toBe(true);
+    const confirmed = await db.article.findUniqueOrThrow({ where: { id: 'a2' } });
+    expect(confirmed.clusterStatus).toBe('clustered');
+    expect(confirmed.eventId).not.toBe('e1');
+    expect(await db.articleReviewAudit.count({ where: { articleId: 'a2', kind: 'cluster_review' } })).toBe(1);
+    const source = await db.event.findUniqueOrThrow({ where: { id: 'e1' } });
+    expect(source.clusterReviewStatus).toBe('confirmed');
+  });
+
+  it('合并血缘按目标继承源 Event 成功投递，不搬迁源账本', async () => {
+    const { getPushTargetStatesForEvents } = await import('@/lib/push/delivery');
+    const { computePushTargetHash } = await import('@/lib/push/target-identity');
+    const url = 'https://hook/inherit';
+    const urlHash = computePushTargetHash(url);
+    const configs = vi.spyOn(await import('@/lib/settings'), 'getWebhookConfigs')
+      .mockResolvedValue([{ enabled: true, url, remark: '继承目标' }]);
+    try {
+      await db.pushTarget.create({ data: { id: 't-inherit', name: '继承目标', urlHash } });
+      await db.event.create({ data: {
+        id: 's-inherit', status: 'merged', mergedIntoId: 'e1', firstSeenAt: new Date(), lastSeenAt: new Date(),
+      } });
+      await db.pushDelivery.create({ data: {
+        id: 'd-inherit', eventId: 's-inherit', targetId: 't-inherit', representativeArticleId: 'a1',
+        contentVersion: 'v1', mode: 'normal', status: 'succeeded', sentAt: new Date(),
+      } });
+      const states = await getPushTargetStatesForEvents(['e1']);
+      expect(states.get('e1')?.[0]).toMatchObject({
+        latestStatus: 'success',
+        inherited: true,
+        latestRepresentativeArticleId: 'a1',
+      });
+      expect(await db.pushDelivery.count({ where: { eventId: 'e1' } })).toBe(0);
+      expect(await db.pushDelivery.count({ where: { id: 'd-inherit', eventId: 's-inherit' } })).toBe(1);
+    } finally {
+      configs.mockRestore();
+      await db.pushDelivery.deleteMany({ where: { id: 'd-inherit' } });
+      await db.pushTarget.deleteMany({ where: { id: 't-inherit' } });
+      await db.event.deleteMany({ where: { id: 's-inherit' } });
+    }
   });
 
   it('恢复备份时撤回被删除来源的代表，并从重新启用的来源选择代表', async () => {

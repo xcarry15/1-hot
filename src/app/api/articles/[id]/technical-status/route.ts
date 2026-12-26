@@ -4,6 +4,7 @@ import { requireAdminAuth } from '@/lib/require-admin-auth';
 import { MAX_SMALL_JSON_BODY_BYTES, readLimitedJson } from '@/lib/request-body';
 import { updateTechnicalIgnoreState } from '@/lib/technical-work-queue-service';
 import { runExclusiveMutation } from '@/lib/mutation-guard';
+import { isTechnicalStage, type TechnicalStage } from '@/lib/technical-ignore';
 
 export async function POST(request: NextRequest, context: { params: Promise<{ id: string }> }) {
   // 路由层显式鉴权：proxy.ts 之外再校验一次，避免只靠 matcher 单点防护。
@@ -17,10 +18,17 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       : undefined;
     const action = rawAction === 'ignore' ? 'ignore' : rawAction === 'restore' ? 'restore' : null;
     if (!action) return NextResponse.json({ error: 'action 无效' }, { status: 400 });
+    const rawStage = typeof body === 'object' && body !== null && 'stage' in body
+      ? (body as { stage?: unknown }).stage
+      : undefined;
+    if (rawStage !== undefined && !isTechnicalStage(rawStage)) {
+      return NextResponse.json({ error: 'stage 无效' }, { status: 400 });
+    }
+    const stage: TechnicalStage | 'all' = rawStage === undefined ? 'all' : rawStage;
     // technicalIgnoredAt 是 collect/process/analyze/cluster 的 pendingWhere 门控，
     // 也门控推送、AI 队列、统计与代表文章跳过。Job 运行期间由 runJob 占用
     // mutation reservation，这里必须同样参与，否则可在 Job 中途改变数据集边界。
-    const updated = await runExclusiveMutation('更新技术异常状态', () => updateTechnicalIgnoreState(id, action));
+    const updated = await runExclusiveMutation('更新技术异常状态', () => updateTechnicalIgnoreState(id, action, stage));
     if (!updated) return NextResponse.json({ error: '文章不存在' }, { status: 404 });
     return NextResponse.json({ ok: true });
   } catch (error) {

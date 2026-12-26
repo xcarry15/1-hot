@@ -67,6 +67,12 @@ export function useEventCalibrationActions({
 
   const setRepresentative = useCallback(async (articleId: string) => {
     if (!detail?.eventId || eventAction) return;
+    if (
+      detail.publicOverride === 'hidden'
+      && eventDetail?.representativeArticleId === detail.id
+      && articleId !== detail.id
+      && !window.confirm('当前代表文章被人工隐藏；更换代表后，新代表将按公开门禁重新评估并可能公开。确认更换？')
+    ) return;
     setEventAction('representative');
     try {
       await updateEventRepresentative(detail.eventId, articleId);
@@ -78,7 +84,7 @@ export function useEventCalibrationActions({
     } finally {
       setEventAction(null);
     }
-  }, [detail, eventAction, refreshCurrentArticle, setEventAction]);
+  }, [detail, eventAction, eventDetail?.representativeArticleId, refreshCurrentArticle, setEventAction]);
 
   const splitArticles = useCallback(async (articleIds: string[]) => {
     if (
@@ -163,7 +169,7 @@ export function useEventCalibrationActions({
       || detail.eventKey
       || detail.title;
     if (!window.confirm(
-      `确认将当前文章移至其他事件？\n\n当前事件：${currentEventLabel}\n目标事件：${targetLabel}\n\n移动后，当前文章将不再属于原事件；两边的代表文章和公开状态会自动重新计算。`,
+      `确认将当前文章移至其他事件？\n\n当前事件：${currentEventLabel}\n目标事件：${targetLabel}\n\n移动后，当前文章将不再属于原事件；两边的代表文章和公开状态会自动重新计算。${detail.publicOverride === 'hidden' ? '\n当前文章的人工隐藏只作用于该文章，并会随文章带到新事件。' : ''}`,
     )) return;
 
     setEventAction(actionKey);
@@ -239,10 +245,19 @@ export function useEventCalibrationActions({
     if (!window.confirm(
       `${actionLabel}：${detail.title}\n事件共 ${eventDetail.articleCount} 个来源${eventDetail.pushedAt ? `，上次推送 ${timeLabel(eventDetail.pushedAt)}` : ''}。${mode === 'manual' ? '本次会绕过评分、相关度和自动推送开关，但仍要求聚类及 AI 已完成。' : '本次会向全部启用目标再次发送。'}确认继续吗？`,
     )) return;
+    const hasUnknownTarget = eventDetail.pushTargetStates.some((target) => target.latestStatus === 'unknown');
+    let confirmUnknown = false;
+    if (mode === 'manual' && hasUnknownTarget) {
+      if (!window.confirm('存在投递结果未知的目标：再次发送可能造成重复消息。确认已核实并强制推送？')) return;
+      confirmUnknown = true;
+    }
 
     setEventAction('push');
     try {
-      const result = await pushEvent(detail.eventId, mode);
+      const result = await pushEvent(detail.eventId, mode, {
+        confirmRisk: mode === 'repush',
+        confirmUnknown,
+      });
       if (selectedIdRef.current === detail.id) await refreshCurrentArticle();
       else refreshAfterMutation();
       toast.success(result.message || `${actionLabel}完成`);

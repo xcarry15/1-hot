@@ -5,6 +5,11 @@ import { invalidatePublicArticleCache } from '@/lib/public-article-cache'
 import { getPublicDateKey } from '@/lib/shared/public-date'
 import { getEventReleaseBlockReason } from '@/lib/event-release-policy'
 import { assertWorkerCanWrite } from '@/lib/execution-write-guard'
+import {
+  projectEventLifecycleToArticle,
+  transitionPublicLifecycle,
+  UNPUBLISHED_PROJECTION,
+} from '@/lib/public-state-transition'
 
 const PUBLIC_MIN_SCORE_KEY = SETTING_KEYS.PUBLIC_MIN_SCORE
 const PUBLIC_MIN_RELEVANCE_KEY = SETTING_KEYS.PUBLIC_MIN_RELEVANCE
@@ -57,6 +62,7 @@ type PublicPublicationEvent = {
   clusterReviewStatus: string
   publicStatus: string
   publicPublishedAt: Date | null
+  publicRevokedAt: Date | null
   firstSeenAt: Date
 }
 
@@ -67,6 +73,7 @@ const publicationEventSelect = {
   clusterReviewStatus: true,
   publicStatus: true,
   publicPublishedAt: true,
+  publicRevokedAt: true,
   firstSeenAt: true,
 } as const
 
@@ -129,8 +136,6 @@ async function syncCandidate(
 ): Promise<void> {
   const now = new Date()
   const wasPublished = article.publicStatus === PUBLIC_PUBLICATION_STATUS.published
-  const wasEverPublished = article.publicStatus === PUBLIC_PUBLICATION_STATUS.published
-    || article.publicPublishedAt !== null
 
   const event: PublicPublicationEvent | null = prefetchedEvent !== undefined
     ? prefetchedEvent
@@ -139,51 +144,48 @@ async function syncCandidate(
     select: publicationEventSelect,
   }) : null
   const published = isPubliclyEligible(article, event, config)
-  const nextStatus = published
-    ? PUBLIC_PUBLICATION_STATUS.published
-    : wasEverPublished
-      ? PUBLIC_PUBLICATION_STATUS.revoked
-      : PUBLIC_PUBLICATION_STATUS.unpublished
   const isRepresentative = event?.representativeArticleId === article.id
+
+  if (article.eventId && event && isRepresentative) {
+    const eventTransition = transitionPublicLifecycle(event, published, now)
+    await client.event.update({
+      where: { id: article.eventId },
+      data: {
+        publicStatus: eventTransition.status,
+        publicPublishedAt: eventTransition.publishedAt,
+        publicRevokedAt: eventTransition.revokedAt,
+        publicDateKey: published ? getPublicDateKey(article.publishedAt ?? event.firstSeenAt) : '',
+        publicSortAt: published ? article.publishedAt ?? event.firstSeenAt : null,
+      },
+    })
+    const articleTransition = projectEventLifecycleToArticle(eventTransition, article, now)
+    await client.article.update({
+      where: { id: article.id },
+      data: {
+        publicStatus: articleTransition.status,
+        publicPublishedAt: articleTransition.publishedAt,
+        publicRevokedAt: articleTransition.revokedAt,
+        publicPublicationReason: published ? 'eligible' : getRevokeReason(article, event, config),
+        publicPublicationEvaluatedAt: now,
+        publicContentUpdatedAt: published && (options.contentChanged || !wasPublished || article.publicContentUpdatedAt === null)
+          ? now
+          : article.publicContentUpdatedAt,
+      },
+    })
+    return
+  }
 
   await client.article.update({
     where: { id: article.id },
     data: {
-      publicStatus: isRepresentative ? nextStatus : PUBLIC_PUBLICATION_STATUS.unpublished,
-      publicPublishedAt: isRepresentative
-        ? published ? article.publicPublishedAt ?? now : article.publicPublishedAt
-        : null,
-      publicRevokedAt: isRepresentative && published
-        ? null
-        : isRepresentative && nextStatus === PUBLIC_PUBLICATION_STATUS.revoked
-          ? wasPublished ? now : article.publicRevokedAt ?? now
-          : null,
-      publicPublicationReason: !isRepresentative
-        ? 'not-event-representative'
-        : published ? 'eligible' : getRevokeReason(article, event, config),
+      publicStatus: UNPUBLISHED_PROJECTION.status,
+      publicPublishedAt: UNPUBLISHED_PROJECTION.publishedAt,
+      publicRevokedAt: UNPUBLISHED_PROJECTION.revokedAt,
+      publicPublicationReason: 'not-event-representative',
       publicPublicationEvaluatedAt: now,
-      publicContentUpdatedAt: !isRepresentative
-        ? null
-        : published && (options.contentChanged || !wasPublished || article.publicContentUpdatedAt === null)
-          ? now
-          : article.publicContentUpdatedAt,
+      publicContentUpdatedAt: null,
     },
   })
-  if (article.eventId && event) {
-    if (isRepresentative) {
-      const eventWasPublished = event.publicStatus === PUBLIC_PUBLICATION_STATUS.published
-      await client.event.update({
-        where: { id: article.eventId },
-        data: {
-          publicStatus: nextStatus,
-          publicPublishedAt: published ? event.publicPublishedAt ?? now : event.publicPublishedAt,
-          publicRevokedAt: published ? null : eventWasPublished ? now : undefined,
-          publicDateKey: published ? getPublicDateKey(article.publishedAt ?? event.firstSeenAt) : '',
-          publicSortAt: published ? article.publishedAt ?? event.firstSeenAt : null,
-        },
-      })
-    }
-  }
 }
 
 const publicationSelect = {
@@ -236,14 +238,18 @@ export async function refreshEventPublicPublication(
     },
   })
   if (!event?.representativeArticleId) {
-    const current = await client.event.findUnique({ where: { id: eventId }, select: { publicStatus: true } })
+    const current = await client.event.findUnique({
+      where: { id: eventId },
+      select: { publicStatus: true, publicPublishedAt: true, publicRevokedAt: true },
+    })
+    if (!current) return false
+    const transition = transitionPublicLifecycle(current, false, new Date())
     await client.event.update({
       where: { id: eventId },
       data: {
-        publicStatus: current?.publicStatus === PUBLIC_PUBLICATION_STATUS.published
-          ? PUBLIC_PUBLICATION_STATUS.revoked
-          : PUBLIC_PUBLICATION_STATUS.unpublished,
-        publicRevokedAt: current?.publicStatus === PUBLIC_PUBLICATION_STATUS.published ? new Date() : undefined,
+        publicStatus: transition.status,
+        publicPublishedAt: transition.publishedAt,
+        publicRevokedAt: transition.revokedAt,
         publicDateKey: '',
         publicSortAt: null,
       },

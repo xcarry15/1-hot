@@ -39,6 +39,8 @@ export interface ArticleProgress {
   /** 任一启用目标的最近投递结果未知，必须由人工确认。 */
   pushResultUnknown?: boolean;
   skipReason?: string;
+  skipCode?: string;
+  lowConfidenceReviewStatus?: string;
   /** 工作台时间列使用文章首次采集入库时间（createdAt），而非会被流水线更新刷新的 updatedAt。 */
   lastTime: number;
   /** P1-6: 推送失败后的重试时间 */

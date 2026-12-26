@@ -176,24 +176,25 @@ describe('轻量事件聚类规则', () => {
 
   it('达到最大重试次数的聚类失败文章不会再次进入批次', () => {
     const now = new Date('2026-07-18T00:00:00Z');
-    expect(buildClusterPendingWhere(now)).toEqual({
+    const where = buildClusterPendingWhere(now);
+    expect(where).toMatchObject({
       source: { is: { deletedAt: null } },
       fetchStatus: 'fetched',
       aiStatus: 'done',
       eventId: null,
-      technicalIgnoredAt: null,
-      AND: [
-        { OR: [
-          { clusterStatus: 'pending' },
-          { clusterStatus: 'needs_review' },
-          { clusterStatus: 'failed', clusterRetryCount: { lt: 5 } },
-        ] },
-        { OR: [
-          { nextClusterRetryAt: null },
-          { nextClusterRetryAt: { lte: now } },
-        ] },
-      ],
     });
+    expect(where.technicalIgnoredAt).toBeUndefined();
+    expect(where.AND).toEqual(expect.arrayContaining([
+      expect.objectContaining({ OR: [
+        { clusterStatus: 'pending' },
+        { clusterStatus: 'needs_review' },
+        { clusterStatus: 'failed', clusterRetryCount: { lt: 5 } },
+      ] }),
+      { OR: [
+        { nextClusterRetryAt: null },
+        { nextClusterRetryAt: { lte: now } },
+      ] },
+    ]));
   });
 });
 

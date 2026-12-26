@@ -71,7 +71,7 @@ export function createArticleWorkspaceViewModel(
   const pushSummary = pushTargetSummary(eventDetail?.pushTargetStates ?? []);
   const eventGateBlock = eventDetail
     ? eventDetail.status !== "active"
-      ? "事件已并入其他事件，不能继续公开或推送"
+      ? (eventDetail.status === 'archived' ? "事件已归档，不能继续公开或推送" : "事件已并入其他事件，不能继续公开或推送")
       : eventDetail.clusterReviewStatus !== "confirmed"
         ? "事件待人工复核，不能公开或推送"
         : !eventDetail.representativeArticleId
@@ -91,7 +91,7 @@ export function createArticleWorkspaceViewModel(
     || detail.aiStatus === "failed"
     || detail.clusterStatus === "failed";
   const lowAnalysisConfidence = isLowAnalysisConfidence(detail);
-  const businessSkipLabel = getBusinessSkipLabel(detail.skipReason, detail.isAd);
+  const businessSkipLabel = getBusinessSkipLabel(detail.skipReason, detail.isAd, detail.skipCode);
   const businessSkipConclusion = detail.aiStatus === "skipped" && businessSkipLabel
     ? `分析完成 · ${businessSkipLabel}`
     : null;
@@ -105,7 +105,7 @@ export function createArticleWorkspaceViewModel(
     : eventDetail && eventDetail.clusterReviewStatus !== "confirmed"
       ? { label: "待人工复核 · 事件归属存在歧义", tone: "warning" as const }
       : eventDetail && eventDetail.status !== "active"
-        ? { label: "事件已并入其他事件", tone: "neutral" as const }
+        ? { label: eventDetail.status === 'archived' ? "事件已归档" : "事件已并入其他事件", tone: "neutral" as const }
         : businessSkipConclusion
           ? { label: businessSkipConclusion, tone: "neutral" as const }
           : lowAnalysisConfidence

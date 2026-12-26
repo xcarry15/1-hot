@@ -22,7 +22,7 @@ import {
 import { WORKSPACE_SECTION_CLASS } from './styles';
 
 export function eventStatusLabel(status: string): string {
-  return ({ active: '活跃', merged: '已并入其他事件' } as Record<string, string>)[status]
+  return ({ active: '活跃', merged: '已并入其他事件', archived: '已归档' } as Record<string, string>)[status]
     ?? (status || '未知');
 }
 

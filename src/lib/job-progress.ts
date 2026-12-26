@@ -13,6 +13,7 @@
 import type { JobStage, Prisma } from '@prisma/client';
 import { db } from './db';
 import { getJobWriteWhere } from './job-context';
+import { withJobResultSchema } from './job-result';
 
 export type JobStageName = JobStage;
 
@@ -122,7 +123,7 @@ async function finishRunningJob(jobId: string, result: Prisma.JobUpdateManyMutat
 }
 
 export function markJobCompleted(jobId: string, result: Record<string, unknown>): Promise<boolean> {
-  return finishRunningJob(jobId, { status: 'succeeded', result: JSON.stringify(result) });
+  return finishRunningJob(jobId, { status: 'succeeded', result: JSON.stringify(withJobResultSchema(result)) });
 }
 
 export async function markJobFailed(jobId: string, errorMessage: string): Promise<void> {

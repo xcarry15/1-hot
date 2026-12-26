@@ -183,9 +183,8 @@ describe('Excel 导出工作簿', () => {
       抓取状态说明: '已抓取',
       'AI 状态说明': '已完成',
       公开状态说明: '已公开',
-      当前处理结论: '已公开并已推送',
+      当前处理结论: '已公开（历史已发送，当前未配置启用目标）',
       是否需要人工处理: false,
-      处理阻断原因: '',
       原始评分: 82,
       综合评分: 88,
       实际命中关键词: '测试品牌',
@@ -224,7 +223,7 @@ describe('Excel 导出工作簿', () => {
     expect(workbook.SheetNames).not.toContain('文章正文');
     expect(workbook.SheetNames).not.toContain('长文本分片');
     expect(meta.some((row) => row[0] === '导出任务 ID' && row[1] === 'export-1')).toBe(true);
-    expect(meta.some((row) => row[0] === '导出格式版本' && row[1] === 6)).toBe(true);
+    expect(meta.some((row) => row[0] === '导出格式版本' && row[1] === 7)).toBe(true);
     expect(meta.some((row) => row[0] === '错误数量' && row[1] === 0)).toBe(true);
     expect(meta.some((row) => String(row[0]).includes('ISO'))).toBe(false);
   });

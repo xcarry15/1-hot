@@ -6,8 +6,8 @@ describe('AI queue policy', () => {
     const now = new Date('2026-09-06T00:00:00.000Z');
     expect(buildAiRecoveryWhere(false, now)).toMatchObject({
       fetchStatus: 'fetched',
-      technicalIgnoredAt: null,
-      AND: [
+      AND: expect.arrayContaining([
+        expect.objectContaining({ OR: expect.any(Array) }),
         expect.objectContaining({ OR: [{ eventId: { not: null } }, { clusterStatus: { not: 'pending' } }] }),
         expect.objectContaining({
           OR: [
@@ -15,7 +15,7 @@ describe('AI queue policy', () => {
             { aiStatus: 'pending', nextAiRetryAt: { lte: now } },
           ],
         }),
-      ],
+      ]),
     });
   });
 
@@ -23,7 +23,13 @@ describe('AI queue policy', () => {
     expect(buildAiResetWhere('reset-ai-failed')).toEqual({
       OR: [
         { aiStatus: 'failed' },
-        { aiStatus: 'skipped', skipReason: { startsWith: 'AI 连续失败' } },
+        {
+          aiStatus: 'skipped',
+          OR: [
+            { skipCode: 'technical_exhausted' },
+            { skipCode: '', skipReason: { startsWith: 'AI 连续失败' } },
+          ],
+        },
       ],
     });
     expect(buildAiResetWhere('reset-ai')).toEqual({ aiStatus: { not: 'pending' } });

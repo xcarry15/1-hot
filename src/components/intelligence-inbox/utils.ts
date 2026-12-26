@@ -30,16 +30,16 @@ function timeLabel(value: string): string {
 function processingLabel(
   item: Pick<
     ArticleListItemDto,
-    "aiStatus" | "fetchStatus" | "skipReason" | "isAd" | "clusterStatus"
+    "aiStatus" | "fetchStatus" | "skipReason" | "skipCode" | "isAd" | "clusterStatus"
   >,
 ): string {
   if (item.fetchStatus === "failed") return "抓取失败";
   if (item.fetchStatus === "pending" && item.aiStatus !== "done")
     return "待抓取";
   if (item.aiStatus === "failed") return "AI失败";
-  if (item.aiStatus === "skipped" && item.skipReason?.includes("内容不足"))
+  if (item.aiStatus === "skipped" && (item.skipCode === "content_short" || (!item.skipCode && item.skipReason?.includes("内容不足"))))
     return "正文不足";
-  const businessSkipLabel = getBusinessSkipLabel(item.skipReason, item.isAd);
+  const businessSkipLabel = getBusinessSkipLabel(item.skipReason, item.isAd, item.skipCode);
   if (item.aiStatus === "skipped" && businessSkipLabel)
     return `分析完成（${businessSkipLabel}）`;
   if (item.aiStatus === "skipped") return "已跳过";
@@ -82,7 +82,9 @@ function pushTargetSummary(states: EventDetail["pushTargetStates"]): PushTargetS
   const success = states.filter((state) => state.latestStatus === "success").length;
   const failure = states.filter((state) => state.latestStatus === "failure").length;
   const unknown = states.filter((state) => state.latestStatus === "unknown").length;
+  const sending = states.filter((state) => state.latestStatus === "sending").length;
   if (unknown > 0) return { label: `结果未知 ${success}/${states.length}`, tone: "warning" };
+  if (sending > 0) return { label: `投递中 ${success}/${states.length}`, tone: "warning" };
   if (success === states.length) return { label: `全部成功 ${success}/${states.length}`, tone: "success" };
   if (failure === states.length) return { label: `全部失败 0/${states.length}`, tone: "danger" };
   if (success > 0) return { label: `部分成功 ${success}/${states.length}`, tone: "warning" };
@@ -165,6 +167,8 @@ function clusterAuditActionLabel(action: string): string {
     merge: "合并事件",
     manual_create: "创建独立事件",
     confirm_independent: "确认独立事件",
+    confirm_existing: "确认归入已有事件",
+    representative_release: "释放旧代表所有权",
   } as Record<string, string>)[action] ?? action;
 }
 
@@ -217,6 +221,8 @@ function clusterAuditOutcome(audit: EventAudit, articleTitle: string): string {
     merge: `${related}已整体并入当前事件`,
     manual_create: `人工将${article}从${related}拆出并建立当前事件`,
     confirm_independent: `人工确认${article}为独立事件，已解除待复核状态`,
+    confirm_existing: `人工确认${article}归入当前已确认事件`,
+    representative_release: `${article}的旧事件代表占用已释放并重算`,
   } as Record<string, string>)[audit.action] ?? `${clusterAuditActionLabel(audit.action)}：${article}`;
 }
 

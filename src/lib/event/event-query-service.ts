@@ -1,5 +1,5 @@
 import { db } from '@/lib/db';
-import { splitBrands } from '@/lib/shared/article-codecs';
+import { normalizeBrandList, splitBrands } from '@/lib/shared/article-codecs';
 import { compareArticleTime, sharedBrands } from '@/lib/event/event-representative';
 import { getPushTargetStates } from '@/lib/push/delivery';
 
@@ -140,49 +140,91 @@ export async function getEventArticles(eventId: string, articleId?: string) {
   }))];
   const candidateEvents = candidateIds.length === 0 ? [] : await db.event.findMany({
     where: { id: { in: candidateIds } },
-    select: { id: true, representativeArticle: { select: { title: true } } },
+    select: {
+      id: true,
+      status: true,
+      articleCount: true,
+      publicStatus: true,
+      pushedAt: true,
+      representativeArticle: {
+        select: {
+          title: true,
+          eventKey: true,
+          score: true,
+          brand: true,
+          publishedAt: true,
+          createdAt: true,
+          source: { select: { name: true, type: true, publicEnabled: true, deletedAt: true } },
+        },
+      },
+    },
   });
+  const validCandidates = new Map(candidateEvents
+    .filter((candidate) => candidate.status === 'active' && candidate.representativeArticle !== null)
+    .map((candidate) => [candidate.id, candidate]));
   const candidateTitles = new Map(candidateEvents.map((candidate) => [candidate.id, candidate.representativeArticle?.title ?? '']));
+  const normalizedAudits = parsedAudits.map((audit) => {
+    const rawCandidates = Array.isArray(audit.evidence.candidates)
+      ? audit.evidence.candidates.filter((candidate): candidate is Record<string, unknown> => {
+          if (!candidate || typeof candidate !== 'object') return false;
+          const candidateId = (candidate as { candidateEventId?: unknown }).candidateEventId;
+          return typeof candidateId === 'string' && candidateId !== event.id && validCandidates.has(candidateId);
+        })
+      : [];
+    const requestedSelected = typeof audit.evidence.selectedCandidateEventId === 'string'
+      ? audit.evidence.selectedCandidateEventId
+      : '';
+    const selectedId = rawCandidates.some((candidate) => candidate.candidateEventId === requestedSelected)
+      ? requestedSelected
+      : typeof rawCandidates[0]?.candidateEventId === 'string'
+        ? rawCandidates[0].candidateEventId as string
+        : null;
+    const candidateEvent = audit.candidateEventId ? validCandidates.get(audit.candidateEventId) ?? null : null;
+    return {
+      ...audit,
+      candidateEvent: candidateEvent ? {
+        ...candidateEvent,
+        pushedAt: candidateEvent.pushedAt?.toISOString() ?? null,
+        representativeArticle: candidateEvent.representativeArticle ? {
+          ...candidateEvent.representativeArticle,
+          publishedAt: candidateEvent.representativeArticle.publishedAt?.toISOString() ?? null,
+          createdAt: candidateEvent.representativeArticle.createdAt.toISOString(),
+          source: {
+            name: candidateEvent.representativeArticle.source.name,
+            type: candidateEvent.representativeArticle.source.type,
+            publicEnabled: candidateEvent.representativeArticle.source.publicEnabled,
+            deleted: candidateEvent.representativeArticle.source.deletedAt !== null,
+          },
+        } : null,
+      } : null,
+      evidence: {
+        ...audit.evidence,
+        selectedCandidateEventId: selectedId,
+        ...(Array.isArray(audit.evidence.candidates) ? {
+          candidates: rawCandidates.map((candidate) => {
+            const id = typeof candidate.candidateEventId === 'string' ? candidate.candidateEventId : '';
+            return { ...candidate, candidateTitle: candidateTitles.get(id) || '', valid: true };
+          }),
+        } : {}),
+      },
+      createdAt: audit.createdAt.toISOString(),
+    };
+  });
   return {
     ...eventData,
     hasMoreArticles: event.articleCount > articles.length,
     pushedAt: event.pushedAt?.toISOString() ?? null,
     firstSeenAt: event.firstSeenAt.toISOString(),
     lastSeenAt: event.lastSeenAt.toISOString(),
+    recommendedCandidateEventId: displayedCandidateEventId,
     pushTargetStates: pushTargetStates.map((s) => ({
-      ...s,
+      webhookRemark: s.webhookRemark,
+      latestStatus: s.latestStatus,
       latestCreatedAt: s.latestCreatedAt?.toISOString() ?? null,
+      latestError: s.latestError,
+      latestRepresentativeArticleId: s.latestRepresentativeArticleId ?? null,
     })),
-    audits: parsedAudits.map((audit) => ({
-      ...audit,
-      evidence: {
-        ...audit.evidence,
-        ...(Array.isArray(audit.evidence.candidates) ? {
-          candidates: audit.evidence.candidates.map((candidate) => {
-            if (!candidate || typeof candidate !== 'object') return candidate;
-            const value = candidate as Record<string, unknown>;
-            const id = typeof value.candidateEventId === 'string' ? value.candidateEventId : '';
-            return { ...value, candidateTitle: candidateTitles.get(id) || '' };
-          }),
-        } : {}),
-      },
-      createdAt: audit.createdAt.toISOString(),
-      candidateEvent: audit.candidateEvent ? {
-        ...audit.candidateEvent,
-        pushedAt: audit.candidateEvent.pushedAt?.toISOString() ?? null,
-        representativeArticle: audit.candidateEvent.representativeArticle ? {
-          ...audit.candidateEvent.representativeArticle,
-          publishedAt: audit.candidateEvent.representativeArticle.publishedAt?.toISOString() ?? null,
-          createdAt: audit.candidateEvent.representativeArticle.createdAt.toISOString(),
-          source: {
-            name: audit.candidateEvent.representativeArticle.source.name,
-            type: audit.candidateEvent.representativeArticle.source.type,
-            publicEnabled: audit.candidateEvent.representativeArticle.source.publicEnabled,
-            deleted: audit.candidateEvent.representativeArticle.source.deletedAt !== null,
-          },
-        } : null,
-      } : null,
-    })),
+    audits: normalizedAudits,
     articles: articles.map((article) => ({
       ...article,
       pushStatus: articlePushStatuses.get(article.id) ?? 'none',
@@ -208,11 +250,12 @@ function parseAuditEvidence(value: string): Record<string, unknown> {
   }
 }
 
-type ArticlePushStatus = 'success' | 'partial' | 'failure' | 'none';
+type ArticlePushStatus = 'success' | 'partial' | 'failure' | 'sending' | 'none';
 
 function getPushStatusFromTargetStates(targets: Array<{ latestStatus: string }>): ArticlePushStatus {
   const latest = targets.filter((target) => target.latestStatus !== 'never_attempted');
   if (latest.length === 0) return 'none';
+  if (latest.some((target) => target.latestStatus === 'sending')) return 'sending';
   const successCount = latest.filter((target) => target.latestStatus === 'success').length;
   if (successCount === latest.length) return 'success';
   if (successCount > 0) return 'partial';
@@ -262,29 +305,21 @@ export async function getSameBrandCandidates(
     event: { select: { pushedAt: true, representativeArticleId: true } },
   } as const;
 
-  // 先命中完全相同的品牌字段，再用品牌片段补齐多品牌/历史格式数据。
-  const exact = await db.article.findMany({
-    where: { ...baseWhere, ...timeWindow, brand: { equals: brand } },
+  // 统一按规范化品牌 token 召回，不依赖原始 JSON 字符串等值；再用 sharedBrands 精确过滤。
+  const normalizedBrands = normalizeBrandList(brand);
+  const broad = normalizedBrands.length === 0 ? [] : await db.article.findMany({
+    where: {
+      ...baseWhere,
+      AND: [
+        timeWindow,
+        { OR: normalizedBrands.map((item) => ({ brand: { contains: item } })) },
+      ],
+    },
     orderBy: [{ publishedAt: 'desc' }, { createdAt: 'desc' }],
-    take: SAME_BRAND_CANDIDATE_TAKE * 2,
+    take: SAME_BRAND_CANDIDATE_TAKE * 4,
     select,
   });
-  const broad = exact.length >= SAME_BRAND_CANDIDATE_TAKE
-    ? []
-    : await db.article.findMany({
-        where: {
-          ...baseWhere,
-          AND: [
-            timeWindow,
-            { OR: brands.map((item) => ({ brand: { contains: item } })) },
-          ],
-        },
-        orderBy: [{ publishedAt: 'desc' }, { createdAt: 'desc' }],
-        take: SAME_BRAND_CANDIDATE_TAKE * 4,
-        select,
-      });
-
-  const candidates = [...exact, ...broad]
+  const candidates = broad
     .filter((article, index, all) => all.findIndex((item) => item.id === article.id) === index)
     .map((article) => ({
       ...article,

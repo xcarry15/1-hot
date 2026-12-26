@@ -63,7 +63,7 @@ describe('technical work queue', () => {
       const sql = query.mock.calls[0][0];
       expect(sql).toContain('enabled = 1');
       expect(sql).toContain('deletedAt IS NULL');
-      expect(sql).toContain('technicalIgnoredAt IS NULL');
+      expect(sql).toContain('technicalIgnoredStages');
     }
   });
 
@@ -88,7 +88,12 @@ describe('technical work queue', () => {
     expect(mocks.articleFindFirst).toHaveBeenCalledWith(expect.objectContaining({
       where: expect.objectContaining({
         OR: expect.arrayContaining([
-          { aiStatus: 'pending', nextAiRetryAt: { lte: new Date('2026-07-27T12:00:00Z') } },
+          expect.objectContaining({
+            AND: expect.arrayContaining([
+              { aiStatus: 'pending', nextAiRetryAt: { lte: new Date('2026-07-27T12:00:00Z') } },
+              expect.any(Object),
+            ]),
+          }),
         ]),
       }),
     }));

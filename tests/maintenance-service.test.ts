@@ -18,7 +18,7 @@ const recalculateEventsInTransaction = vi.hoisted(() => vi.fn());
 const deleteArticlesByIds = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/maintenance/sqlite', () => ({ getDbFileSize, runVacuum }));
 vi.mock('@/lib/article-service', () => ({ deleteArticlesByIds }));
-vi.mock('@/lib/public-publication-service', () => ({ refreshEventPublicPublication: vi.fn(), rebuildPublicPublicationSnapshotInBatches: vi.fn() }));
+vi.mock('@/lib/public-publication-service', () => ({ refreshEventPublicPublication: vi.fn(), refreshPublicPublication: vi.fn(), rebuildPublicPublicationSnapshotInBatches: vi.fn() }));
 vi.mock('@/lib/public-article-cache', () => ({ invalidatePublicArticleCache: vi.fn() }));
 vi.mock('@/lib/event-service', () => ({ recalculateEventsInTransaction }));
 
@@ -85,8 +85,10 @@ describe('maintenance-service', () => {
     const { invalidatePublicArticleCache } = await import('@/lib/public-article-cache');
     expect(refreshEventPublicPublication).toHaveBeenCalledWith('event-1', tx);
     expect(invalidatePublicArticleCache).toHaveBeenCalledAfter(vi.mocked(refreshEventPublicPublication));
-    expect(tx.article.update).toHaveBeenCalledWith(expect.objectContaining({
-      data: expect.objectContaining({ publicStatus: 'unpublished', publicContentUpdatedAt: null }),
+    const { refreshPublicPublication } = await import('@/lib/public-publication-service');
+    expect(refreshPublicPublication).toHaveBeenCalledWith('article-1', tx);
+    expect(tx.article.update).not.toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ publicStatus: 'unpublished' }),
     }));
   });
 
@@ -103,7 +105,13 @@ describe('maintenance-service', () => {
       where: {
         OR: [
           { aiStatus: 'failed' },
-          { aiStatus: 'skipped', skipReason: { startsWith: 'AI 连续失败' } },
+          {
+            aiStatus: 'skipped',
+            OR: [
+              { skipCode: 'technical_exhausted' },
+              { skipCode: '', skipReason: { startsWith: 'AI 连续失败' } },
+            ],
+          },
         ],
       },
       orderBy: { id: 'asc' },
@@ -120,7 +128,10 @@ describe('maintenance-service', () => {
       where: {
         score: { lt: 40 },
         aiStatus: 'skipped',
-        skipReason: { startsWith: '内容不足' },
+        OR: [
+          { skipCode: 'content_short' },
+          { skipCode: '', skipReason: { startsWith: '内容不足' } },
+        ],
       },
       select: { id: true },
     });
