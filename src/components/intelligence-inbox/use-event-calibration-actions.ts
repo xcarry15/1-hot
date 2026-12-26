@@ -4,7 +4,6 @@ import { useCallback } from 'react';
 import { toast } from 'sonner';
 import type { ArticleDetailDto } from '@/contracts/articles';
 import {
-  confirmEventIndependent,
   mergeEvents,
   moveEventArticle,
   pushEvent,
@@ -12,7 +11,7 @@ import {
   splitEventArticles,
   updateEventRepresentative,
 } from '@/features/events-api.client';
-import { invalidateArticleDetailCache } from '@/features/articles-api.client';
+import { invalidateArticleDetailCache, submitClusterReviewConfirmation } from '@/features/articles-api.client';
 import type { EventDetail, EventOption } from './types';
 import { errorMessage, timeLabel } from './utils';
 
@@ -225,19 +224,45 @@ export function useEventCalibrationActions({
   }, [detail, eventAction, eventDetail, moveCurrentArticleToEvent]);
 
   const confirmIndependent = useCallback(async () => {
-    if (!detail?.eventId || eventAction) return;
+    if (!detail?.id || detail.clusterStatus !== 'needs_review' || eventAction) return;
+    if (!window.confirm(
+      eventDetail && eventDetail.articleCount > 1
+        ? '确认将当前待复核文章拆分为独立事件？\n\n确认后该文章会移出当前事件并建立新的已确认事件；达标后可能进入公开与推送。'
+        : '确认将该待复核文章确认为独立事件？\n\n确认后达标文章可能进入公开与推送。',
+    )) return;
     setEventAction('confirm');
     try {
-      await confirmEventIndependent(detail.eventId, detail.id);
+      await submitClusterReviewConfirmation(detail.id, 'confirm_independent');
       invalidateArticleDetailCache();
       await refreshCurrentArticle();
-      toast.success('已确认这是独立事件');
+      toast.success('已显式确认独立事件并留痕');
     } catch (error) {
       toast.error(errorMessage(error, '确认失败'));
     } finally {
       setEventAction(null);
     }
-  }, [detail, eventAction, refreshCurrentArticle, setEventAction]);
+  }, [detail, eventAction, eventDetail, refreshCurrentArticle, setEventAction]);
+
+  const confirmExisting = useCallback(async (targetEventId: string, targetLabel: string) => {
+    if (!detail?.id || detail.clusterStatus !== 'needs_review' || eventAction || !targetEventId) return;
+    if (!window.confirm(
+      `确认将该待复核文章归入目标已确认事件？\n\n文章：${detail.title}\n目标事件：${targetLabel}\n\n确认后文章会离开原事件并直接归入目标事件；达标后可能进入公开与推送。`,
+    )) return;
+    setEventAction(`confirm-existing:${targetEventId}`);
+    try {
+      await submitClusterReviewConfirmation(detail.id, 'confirm_existing', targetEventId);
+      invalidateArticleDetailCache();
+      setEventOptions([]);
+      setEventSearch('');
+      setMergeTargetId('');
+      await refreshCurrentArticle();
+      toast.success('已确认归入目标事件并留痕');
+    } catch (error) {
+      toast.error(errorMessage(error, '确认归入已有事件失败'));
+    } finally {
+      setEventAction(null);
+    }
+  }, [detail, eventAction, refreshCurrentArticle, setEventAction, setEventOptions, setEventSearch, setMergeTargetId]);
 
   const pushCurrentEvent = useCallback(async (mode: 'manual' | 'repush') => {
     if (!detail?.eventId || !eventDetail || eventAction) return;
@@ -269,6 +294,7 @@ export function useEventCalibrationActions({
   }, [detail, eventAction, eventDetail, refreshAfterMutation, refreshCurrentArticle, selectedIdRef, setEventAction]);
 
   return {
+    confirmExisting,
     confirmIndependent,
     mergeCurrentEvent,
     moveBrandCandidate,

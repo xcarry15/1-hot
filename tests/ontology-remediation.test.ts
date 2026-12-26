@@ -23,7 +23,7 @@ import {
   parseIgnoredTechnicalStages,
   withTechnicalStageIgnore,
 } from '@/lib/technical-ignore';
-import { parseJobResult, withJobResultSchema, runtimeSourceIdsFromJob } from '@/lib/job-result';
+import { jobResultSchemaVersion, parseJobResult, withJobResultSchema, runtimeSourceIdsFromJob } from '@/lib/job-result';
 import {
   buildFeishuOriginalUrl,
   decodeFeishuOriginalLink,
@@ -189,7 +189,10 @@ describe('30 任务结果版本与历史形状兼容', () => {
     const wrapped = withJobResultSchema({ stages: { ai: { processed: 1 } } });
     expect(wrapped.schemaVersion).toBe(1);
     expect(parseJobResult(JSON.stringify(wrapped))).toMatchObject({ schemaVersion: 1 });
-    expect(parseJobResult('{"stages":{"collect":{}}}')).toMatchObject({ schemaVersion: 0 });
+    expect(jobResultSchemaVersion(parseJobResult(JSON.stringify(wrapped)))).toBe(1);
+    expect(parseJobResult('{"stages":{"collect":{}}}')).toEqual({ stages: { collect: {} } });
+    expect(jobResultSchemaVersion(parseJobResult('{"stages":{"collect":{}}}'))).toBe(0);
+    expect(parseJobResult('{not-json')).toBeNull();
     expect(runtimeSourceIdsFromJob({ sourceIds: ['s1', 's1', 's2', 3] })).toEqual(['s1', 's2']);
   });
 });

@@ -50,6 +50,7 @@ interface EventCalibrationPanelProps {
   eventOptions: EventOption[];
   mergeTargetId: string;
   onConfirmIndependent: () => void;
+  onConfirmExisting: (targetEventId: string, targetLabel: string) => void;
   onAutoCluster: () => void;
   onSplitArticles: (articleIds: string[]) => void;
   onEventSearchChange: (value: string) => void;
@@ -76,6 +77,7 @@ export const EventCalibrationPanel = memo(function EventCalibrationPanel({
   eventOptions,
   mergeTargetId,
   onConfirmIndependent,
+  onConfirmExisting,
   onAutoCluster,
   onSplitArticles,
   onEventSearchChange,
@@ -147,24 +149,40 @@ export const EventCalibrationPanel = memo(function EventCalibrationPanel({
         {detail.clusterStatus === 'needs_review' && (
           <div className="grid gap-1.5 border-l-2 border-amber-400 bg-amber-50 px-2.5 py-2">
             <p className="text-xs font-medium text-amber-950">
-              当前聚类存在歧义。完成复核前，本篇不能成为代表、公开或推送。
+              当前聚类存在歧义。完成复核前，本篇不能成为代表、公开或推送；普通移动/拆分/合并不会自动解除待复核。
             </p>
-            {eventDetail.articleCount === 1 ? (
-              <div className="flex flex-wrap gap-1">
-                <Button
-                  size="sm"
-                  className={WORKSPACE_BUTTON_CLASS}
-                  disabled={eventActionPending}
-                  onClick={onConfirmIndependent}
-                >
-                  确认独立事件
-                </Button>
-              </div>
-            ) : (
-              <p className="text-[11px] leading-4 text-amber-900">
-                当前 Event 含多个成员，请使用下方“移为独立”或“移动本篇”明确处理归属。
-              </p>
-            )}
+            <div className="flex flex-wrap items-center gap-1">
+              <Button
+                size="sm"
+                className={WORKSPACE_BUTTON_CLASS}
+                disabled={eventActionPending}
+                onClick={onConfirmIndependent}
+              >
+                确认独立事件{eventDetail.articleCount > 1 ? '（拆分）' : ''}
+              </Button>
+              {eventOptions
+                .filter((event) => event.clusterReviewStatus === 'confirmed')
+                .slice(0, 5)
+                .map((event) => {
+                  const label = event.representativeArticle?.title || `事件 ${event.id.slice(-8)}`;
+                  return (
+                    <Button
+                      key={`confirm-existing-${event.id}`}
+                      size="sm"
+                      variant="outline"
+                      className={WORKSPACE_BUTTON_CLASS}
+                      disabled={eventActionPending}
+                      onClick={() => onConfirmExisting(event.id, label)}
+                      title={`确认归入已确认事件：${label}`}
+                    >
+                      归入：{label.slice(0, 18)}{label.length > 18 ? '…' : ''}
+                    </Button>
+                  );
+                })}
+            </div>
+            <p className="text-[11px] leading-4 text-amber-900">
+              也可先用下方事件搜索查找目标事件，再点击“归入：目标事件”显式确认。
+            </p>
           </div>
         )}
 

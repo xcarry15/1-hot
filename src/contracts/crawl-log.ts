@@ -54,6 +54,7 @@ export interface ArticleProgress {
   technicalIssues: Array<'process_failed' | 'ai_failed' | 'ai_waiting' | 'cluster_failed' | 'push_failed'>;
   technicalState?: 'auto_retry' | 'waiting' | 'manual' | 'ignored' | null;
   technicalIgnoredAt?: string | null;
+  technicalIgnoredStages?: Array<'process' | 'ai' | 'cluster' | 'push'>;
   /** 当前技术失败的可展示原因，按步骤键保存。 */
   technicalErrorReasons: Partial<Record<'process' | 'ai' | 'cluster' | 'push', string>>;
   /** 当前 Event 的成员文章总数；未进入 Event 时为空。 */

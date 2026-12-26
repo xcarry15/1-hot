@@ -54,7 +54,7 @@ import {
   KEYWORD_DEFAULT_CATEGORY,
 } from '@/contracts/keywords'
 import { stopWorker, triggerCrawlStage } from '@/features/jobs-api.client'
-import { triggerArticleWorkflow, updateArticleTechnicalStatus } from '@/features/articles-api.client'
+import { triggerArticleWorkflow, updateArticleTechnicalStatus, type TechnicalIgnoreStage } from '@/features/articles-api.client'
 import { retrySource, retrySources } from '@/features/sources-api.client'
 import {
   WORKFLOW_STAGES,
@@ -570,11 +570,16 @@ export default function CrawlLogTab({ active = true }: { active?: boolean }) {
     }
   }, [isOperationBusy, refreshSnapshot, stepActionLoading])
 
-  const handleTechnicalStatus = useCallback(async (articleId: string, action: 'ignore' | 'restore') => {
+  const handleTechnicalStatus = useCallback(async (
+    articleId: string,
+    action: 'ignore' | 'restore',
+    stage?: 'process' | 'ai' | 'cluster' | 'push',
+  ) => {
     if (isOperationBusy) return
     try {
-      await updateArticleTechnicalStatus(articleId, action)
-      toast.success(action === 'ignore' ? '已从技术待办中忽略' : '已恢复技术待办')
+      await updateArticleTechnicalStatus(articleId, action, stage as TechnicalIgnoreStage | undefined)
+      const stageLabel = stage === 'process' ? '处理' : stage === 'ai' ? 'AI' : stage === 'cluster' ? '聚类' : stage === 'push' ? '推送' : ''
+      toast.success(action === 'ignore' ? `已忽略${stageLabel ? `${stageLabel}阶段` : '技术待办'}` : `已恢复${stageLabel ? `${stageLabel}阶段` : '技术待办'}`)
       scheduleWorkQueueSummaryRefresh()
       await refreshSnapshot()
     } catch (error) {

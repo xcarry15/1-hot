@@ -29,6 +29,14 @@ describe('article-service filters', () => {
     });
   });
 
+  it('低置信待复核队列额外限制处置状态为 pending', () => {
+    expect(buildArticleListWhere({ maxConfidence: 70, lowConfidencePending: true })).toEqual({
+      aiStatus: 'done',
+      aiConfidence: { lt: 70 },
+      lowConfidenceReviewStatus: 'pending',
+    });
+  });
+
   it('搜索与异常条件同时生效', () => {
     const where = buildArticleListWhere({ anomaly: 'needs_attention', search: '咖啡' });
     expect(Array.isArray(where.AND)).toBe(true);

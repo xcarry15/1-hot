@@ -80,6 +80,7 @@ export interface ArticleListFilter {
   minScore?: number;
   minRelevance?: number;
   maxConfidence?: number;
+  lowConfidencePending?: boolean;
   fetchStatus?: string;
   sourceId?: string;
   anomaly?: 'needs_attention' | 'technical';
@@ -100,6 +101,7 @@ export async function fetchArticleList(
   if (typeof filter.minScore === 'number') params.set('minScore', String(filter.minScore));
   if (typeof filter.minRelevance === 'number') params.set('minRelevance', String(filter.minRelevance));
   if (typeof filter.maxConfidence === 'number') params.set('maxConfidence', String(filter.maxConfidence));
+  if (filter.lowConfidencePending) params.set('lowConfidencePending', 'true');
   if (filter.fetchStatus) params.set('fetchStatus', filter.fetchStatus);
   if (filter.sourceId) params.set('sourceId', filter.sourceId);
   if (filter.anomaly) params.set('anomaly', filter.anomaly);
@@ -200,10 +202,45 @@ export async function triggerBatchArticleRegeneration(
   return result;
 }
 
+export type TechnicalIgnoreStage = 'process' | 'ai' | 'cluster' | 'push' | 'all';
+
 export async function updateArticleTechnicalStatus(
   articleId: string,
   action: 'ignore' | 'restore',
+  stage?: TechnicalIgnoreStage,
 ): Promise<void> {
-  await requestJson('POST', `/api/articles/${encodeURIComponent(articleId)}/technical-status`, { body: { action } });
+  await requestJson('POST', `/api/articles/${encodeURIComponent(articleId)}/technical-status`, {
+    body: { action, ...(stage ? { stage } : {}) },
+  });
+  invalidateArticleDetailCache(articleId);
+}
+
+export type LowConfidenceAction = 'confirm' | 'ignore';
+
+export async function submitLowConfidenceReview(
+  articleId: string,
+  action: LowConfidenceAction,
+): Promise<void> {
+  await requestJson('POST', `/api/articles/${encodeURIComponent(articleId)}/review`, {
+    body: { kind: 'low_confidence', action },
+  });
+  invalidateArticleDetailCache(articleId);
+}
+
+export async function submitClusterReviewConfirmation(
+  articleId: string,
+  action: 'confirm_independent' | 'confirm_existing',
+  targetEventId?: string,
+): Promise<void> {
+  await requestJson('POST', `/api/articles/${encodeURIComponent(articleId)}/review`, {
+    body: { kind: 'cluster_review', action, ...(targetEventId ? { targetEventId } : {}) },
+  });
+  invalidateArticleDetailCache(articleId);
+}
+
+export async function restoreArticleIdentity(articleId: string): Promise<void> {
+  await requestJson('POST', `/api/articles/${encodeURIComponent(articleId)}/review`, {
+    body: { kind: 'identity', action: 'restore' },
+  });
   invalidateArticleDetailCache(articleId);
 }

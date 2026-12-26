@@ -29,6 +29,7 @@ export async function GET(request: Request) {
       minScore: parseOptionalInt(searchParams.get('minScore')),
       minRelevance: parseOptionalInt(searchParams.get('minRelevance')),
       maxConfidence: parseOptionalInt(searchParams.get('maxConfidence')),
+      lowConfidencePending: searchParams.get('lowConfidencePending') === 'true',
       sourceId: searchParams.get('sourceId') ?? undefined,
       search: searchParams.get('search') ?? undefined,
       fetchStatus: parseFetchStatus(searchParams.get('fetchStatus')),

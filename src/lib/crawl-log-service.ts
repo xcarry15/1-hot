@@ -44,7 +44,8 @@ import {
 } from '@/lib/quiet-hours';
 import { getPushTargetStatesForEvents } from '@/lib/push/delivery';
 import { ACTIVE_JOB_STATUSES, TERMINAL_JOB_STATUSES } from '@/lib/job-status';
-import { isTechnicalStageIgnored } from '@/lib/technical-ignore';
+import { parseJobResult } from '@/lib/job-result';
+import { isTechnicalStageIgnored, parseIgnoredTechnicalStages } from '@/lib/technical-ignore';
 
 // UI 只展示一条 activeJob，但并发告警需要足够大的扫描范围，
 // 避免被更新的 cancel_requested 任务挤掉真正 running 的那几条。
@@ -151,7 +152,7 @@ function toJobSnapshot(job: Job): JobSnapshot {
     startedAt: job.startedAt ? job.startedAt.toISOString() : null,
     completedAt: job.completedAt ? job.completedAt.toISOString() : null,
     error: job.error,
-    result: safeJsonParse<Record<string, unknown>>(job.result),
+    result: parseJobResult(job.result),
     activeArticleId: isSingleArticleWorkflow ? payloadArticleId : null,
     workflowStartAt,
   };
@@ -475,6 +476,9 @@ export async function getCrawlLogSnapshot(
     const group = ensureSourceGroup(a.sourceId, a.source?.name);
 
     const technicalItem = technicalByArticleId.get(a.id);
+    const ignoredTechnicalStages = a.technicalIgnoredAt || a.technicalIgnoredStages
+      ? [...parseIgnoredTechnicalStages(a)]
+      : [];
     const isRepresentative = a.event?.representativeArticleId === a.id;
     const pushTargetStates = a.eventId ? pushStatesByEvent.get(a.eventId) : undefined;
     const pushFailureReason = a.eventId
@@ -543,6 +547,7 @@ export async function getCrawlLogSnapshot(
       technicalIssues: technicalItem?.issues ?? [],
       technicalState: technicalItem?.state ?? (a.technicalIgnoredAt ? 'ignored' : null),
       technicalIgnoredAt: a.technicalIgnoredAt?.toISOString() ?? null,
+      technicalIgnoredStages: ignoredTechnicalStages,
       technicalErrorReasons: {
         ...(a.fetchStatus === 'failed' && a.fetchError && !isTechnicalStageIgnored(a, 'process') ? { process: a.fetchError } : {}),
         ...(a.aiStatus === 'failed' && a.aiError && !isTechnicalStageIgnored(a, 'ai') ? { ai: a.aiError } : {}),

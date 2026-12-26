@@ -5,19 +5,21 @@ export function withJobResultSchema<T extends Record<string, unknown>>(result: T
   return { schemaVersion: JOB_RESULT_SCHEMA_VERSION, ...result };
 }
 
-export function parseJobResult(raw: string | null | undefined): Record<string, unknown> {
-  if (!raw) return { schemaVersion: 0 };
+/** 统一 Job.result 解析：非法 JSON / 非对象返回 null；旧结果保留原形状。 */
+export function parseJobResult(raw: string | null | undefined): Record<string, unknown> | null {
+  if (!raw) return null;
   try {
     const parsed = JSON.parse(raw) as unknown;
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return { schemaVersion: 0 };
-    const record = parsed as Record<string, unknown>;
-    return {
-      ...record,
-      schemaVersion: typeof record.schemaVersion === 'number' ? record.schemaVersion : 0,
-    };
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? parsed as Record<string, unknown>
+      : null;
   } catch {
-    return { schemaVersion: 0 };
+    return null;
   }
+}
+
+export function jobResultSchemaVersion(result: Record<string, unknown> | null | undefined): number {
+  return typeof result?.schemaVersion === 'number' ? result.schemaVersion : 0;
 }
 
 export function runtimeSourceIdsFromJob(result: Record<string, unknown>): string[] {

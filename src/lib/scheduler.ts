@@ -1,4 +1,5 @@
 import { cleanupVisitAnalytics } from '@/lib/visit-analytics-service';
+import { isSucceededJobStatus } from './job-status';
 /**
  * In-process scheduler — runs inside the Next.js server.
  *
@@ -132,7 +133,7 @@ async function settlePushJobMarker(marker: PushJobMarker): Promise<'active' | 'c
     await setSetting(PUSH_JOB_MARKER_KEY, '');
     return 'retry';
   }
-  if (job.status === 'succeeded' || job.status === 'completed') {
+  if (isSucceededJobStatus(job.status)) {
     await setSetting(LAST_PUSH_DATE_KEY, marker.date);
     await setSetting(PUSH_JOB_MARKER_KEY, '');
     return 'completed';
@@ -201,7 +202,7 @@ export async function maybeEnqueueBatchPush(settings: Record<string, string>): P
   // 进程重启或 marker 写入失败后，先从 Job 表恢复当天已存在的任务，避免重复创建。
   if (initialDue) {
     const existing = await findLatestPushJob(idempotencyKey);
-    if (existing?.status === 'succeeded' || existing?.status === 'completed') {
+    if (existing && isSucceededJobStatus(existing.status)) {
       await setSetting(LAST_PUSH_DATE_KEY, clock.date);
       return;
     }

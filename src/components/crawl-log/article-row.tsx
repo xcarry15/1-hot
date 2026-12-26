@@ -1,4 +1,4 @@
-import { memo, useCallback, useMemo } from 'react'
+import { Fragment, memo, useCallback, useMemo } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { ScoreBadge } from '@/components/ui/score-badge'
 import { cancelArticleDetailPrefetch, prefetchArticleDetail } from '@/features/articles-api.client'
@@ -52,7 +52,7 @@ export const ArticleRow = memo(function ArticleRow({
   article: ArticleProgress
   onStepAction?: (articleId: string, step: 'process' | 'cluster' | 'ai' | 'push') => void
   onStepActionLoading?: (articleId: string, step: 'process' | 'cluster' | 'ai' | 'push') => boolean
-  onTechnicalStatus?: (articleId: string, action: 'ignore' | 'restore') => void
+  onTechnicalStatus?: (articleId: string, action: 'ignore' | 'restore', stage?: 'process' | 'ai' | 'cluster' | 'push') => void
   onOpenArticle?: (articleId: string) => void
   onOpenArticlePanel?: (articleId: string, panel: ArticleWorkspacePanel) => void
   /** 批量 Job 运行时禁用单篇动作，避免并发冲突。 */
@@ -111,6 +111,21 @@ export const ArticleRow = memo(function ArticleRow({
     nextAction?.step === step && canRunNextAction ? handleNextAction : undefined
   const technicalReason = nextAction ? article.technicalErrorReasons[nextAction.step] : undefined
   const isUnknownPushResult = article.pushResultUnknown ?? (article.technicalErrorReasons.push?.includes('投递结果未知') ?? false)
+  const stageLabels: Record<'process' | 'ai' | 'cluster' | 'push', string> = {
+    process: '处理',
+    ai: 'AI',
+    cluster: '聚类',
+    push: '推送',
+  }
+  const issueStageMap: Record<string, 'process' | 'ai' | 'cluster' | 'push'> = {
+    process_failed: 'process',
+    ai_failed: 'ai',
+    ai_waiting: 'ai',
+    cluster_failed: 'cluster',
+    push_failed: 'push',
+  }
+  const activeStages = [...new Set((article.technicalIssues ?? []).map((issue) => issueStageMap[issue]).filter(Boolean))]
+  const ignoredStages = article.technicalIgnoredStages ?? []
 
   return (
     <div className={`${ARTICLE_ROW_CLASS} ${
@@ -178,15 +193,51 @@ export const ArticleRow = memo(function ArticleRow({
           <>
             <span className={`${ARTICLE_BADGE_CLASS} bg-red-600`} title="流程失败，正在自动恢复">异常</span>
             {retryAt && <span className={`${ARTICLE_BADGE_CLASS} bg-blue-600`} title={`将在 ${new Date(retryAt).toLocaleString('zh-CN')} 自动重试`}>自动恢复中</span>}
-            <button type="button" onClick={() => onTechnicalStatus?.(article.id, 'ignore')} disabled={isJobRunning} className={ARTICLE_ACTION_CLASS} title="立即停止后续自动重试并忽略">强制忽略</button>
+            {(activeStages.length > 0 ? activeStages : ['process' as const]).map((stage) => (
+              <button
+                key={`ignore-${stage}`}
+                type="button"
+                onClick={() => onTechnicalStatus?.(article.id, 'ignore', activeStages.length > 0 ? stage : undefined)}
+                disabled={isJobRunning}
+                className={ARTICLE_ACTION_CLASS}
+                title={`仅忽略${stageLabels[stage]}阶段，不影响其他阶段`}
+              >
+                忽略{stageLabels[stage]}
+              </button>
+            ))}
           </>
         )}
         {article.technicalState === 'manual' && (
           <>
             <span className={`${ARTICLE_BADGE_CLASS} bg-red-600`}>需人工处理</span>
-            <button type="button" onClick={() => onTechnicalStatus?.(article.id, 'ignore')} disabled={isJobRunning} className={ARTICLE_ACTION_CLASS} title="从技术待办中忽略">忽略</button>
+            {(activeStages.length > 0 ? activeStages : ['process' as const]).map((stage) => (
+              <button
+                key={`ignore-${stage}`}
+                type="button"
+                onClick={() => onTechnicalStatus?.(article.id, 'ignore', activeStages.length > 0 ? stage : undefined)}
+                disabled={isJobRunning}
+                className={ARTICLE_ACTION_CLASS}
+                title={`仅忽略${stageLabels[stage]}阶段，不影响其他阶段`}
+              >
+                忽略{stageLabels[stage]}
+              </button>
+            ))}
           </>
         )}
+        {ignoredStages.map((stage) => (
+          <Fragment key={`ignored-${stage}`}>
+            <span className={`${ARTICLE_BADGE_CLASS} bg-zinc-500`}>已忽略{stageLabels[stage]}</span>
+            <button
+              type="button"
+              onClick={() => onTechnicalStatus?.(article.id, 'restore', stage)}
+              disabled={isJobRunning}
+              className={ARTICLE_ACTION_CLASS}
+              title={`仅恢复${stageLabels[stage]}阶段技术待办`}
+            >
+              恢复{stageLabels[stage]}
+            </button>
+          </Fragment>
+        ))}
         {technicalReason && article.technicalState !== 'ignored' && (
           <span className="max-w-[220px] shrink-0 truncate text-[11px] text-destructive" title={technicalReason}>原因：{technicalReason}</span>
         )}
@@ -200,7 +251,7 @@ export const ArticleRow = memo(function ArticleRow({
             去确认推送
           </button>
         )}
-        {article.technicalState === 'ignored' && (
+        {article.technicalState === 'ignored' && ignoredStages.length === 0 && (
           <>
             <span className={`${ARTICLE_BADGE_CLASS} bg-zinc-500`}>已忽略</span>
             <button type="button" onClick={() => onTechnicalStatus?.(article.id, 'restore')} disabled={isJobRunning} className={ARTICLE_ACTION_CLASS}>恢复</button>

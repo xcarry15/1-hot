@@ -3,6 +3,7 @@ import type { JobStatus, Prisma } from '@prisma/client';
 import { getPublicDateKey } from '@/lib/shared/public-date';
 import { getAIInvocationStats } from '@/lib/ai-invocation-service';
 import { getBusinessSkipLabel } from '@/lib/article-pipeline-status';
+import { parseJobResult } from '@/lib/job-result';
 import { technicalSkipWhere } from '@/lib/article-skip-reason';
 import { notIgnoredForTechnicalStage } from '@/lib/technical-ignore';
 
@@ -181,7 +182,7 @@ function readSingleArticleAIResult(value: unknown): Record<string, unknown> | nu
 }
 
 function parseAIJobActivity(type: string, serializedResult: string): AIJobActivityStats | null {
-  const result = parseRecord(serializedResult);
+  const result = parseJobResult(serializedResult) ?? {};
   const fullStages = asRecord(result.stages);
   const nestedResult = asRecord(result.result);
   // Job.result 有批处理阶段汇总、直接单篇结果和单篇工作流三种既有形状。
@@ -632,7 +633,7 @@ async function buildDashboardAnalytics(
       const payload = parseRecord(job.payload);
       const payloadSourceIds = parsePayloadSourceIds(payload);
       const payloadSourceId = payloadSourceIds.length === 1 ? payloadSourceIds[0] : null;
-      const parsedResult = parseRecord(job.result);
+      const parsedResult = parseJobResult(job.result) ?? {};
       if (crawlFilters.sourceId && !jobCollectsSource(job, payload, crawlFilters.sourceId, parsedResult)) return [];
       const startedAt = job.startedAt ?? job.createdAt;
       const completedAt = job.completedAt ?? (job.status === 'running' ? null : job.updatedAt);
@@ -652,7 +653,7 @@ async function buildDashboardAnalytics(
         startedAt: startedAt.toISOString(),
         completedAt: completedAt?.toISOString() ?? null,
         durationMs: Math.max(0, durationEnd.getTime() - startedAt.getTime()),
-        newArticles: parseNewArticles(job.type, parseRecord(job.result)),
+        newArticles: parseNewArticles(job.type, parseJobResult(job.result) ?? {}),
         error: job.error || null,
       }];
     })

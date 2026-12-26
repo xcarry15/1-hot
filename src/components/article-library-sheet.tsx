@@ -19,8 +19,10 @@ import {
   fetchArticleList,
   invalidateArticleDetailCache,
   prefetchArticleDetail,
+  submitLowConfidenceReview,
   triggerBatchArticleRegeneration,
 } from '@/features/articles-api.client'
+import { scheduleWorkQueueSummaryRefresh } from '@/features/work-queue-api.client'
 import { preloadArticleWorkspace } from '@/components/article-workspace-drawer'
 
 type QueueView = 'all' | 'attention' | 'cluster_review' | 'low_confidence'
@@ -60,6 +62,7 @@ export default function ArticleLibrarySheet({
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [batchSubmitting, setBatchSubmitting] = useState(false)
   const [batchFailed, setBatchFailed] = useState<ConfirmBatchFailure[]>([])
+  const [lowConfidenceSavingId, setLowConfidenceSavingId] = useState<string | null>(null)
   const [error, setError] = useState('')
   const requestIdRef = useRef(0)
   const latestLoadRef = useRef<() => Promise<void>>(async () => undefined)
@@ -92,6 +95,7 @@ export default function ArticleLibrarySheet({
         anomaly: view === 'attention' ? 'needs_attention' : undefined,
         clusterView: view === 'cluster_review' ? 'needs_review' : undefined,
         maxConfidence: view === 'low_confidence' ? AI_ANALYSIS_REVIEW_CONFIDENCE_THRESHOLD : undefined,
+        lowConfidencePending: view === 'low_confidence',
         sort: 'newest',
       })
       if (requestId === requestIdRef.current) setData(result)
@@ -199,6 +203,25 @@ export default function ArticleLibrarySheet({
       toast.error(loadError instanceof Error ? loadError.message : '批量重跑失败')
     } finally {
       setBulkLoading(false)
+    }
+  }
+
+  const handleLowConfidenceAction = async (
+    item: ArticleListItemDto,
+    action: 'confirm' | 'ignore',
+  ) => {
+    if (lowConfidenceSavingId || batchSubmitting || loading) return
+    setLowConfidenceSavingId(item.id)
+    try {
+      await submitLowConfidenceReview(item.id, action)
+      invalidateArticleDetailCache(item.id)
+      scheduleWorkQueueSummaryRefresh()
+      await latestLoadRef.current()
+      toast.success(action === 'confirm' ? '已确认低置信分析并移出待复核队列' : '已忽略低置信提醒并移出待复核队列')
+    } catch (loadError) {
+      toast.error(loadError instanceof Error ? loadError.message : '低置信处置失败')
+    } finally {
+      setLowConfidenceSavingId(null)
     }
   }
 
@@ -333,6 +356,28 @@ export default function ArticleLibrarySheet({
                       </span>
                       {status && <span className="shrink-0 border px-1.5 py-0.5 text-[10px] text-muted-foreground">{status}</span>}
                     </button>
+                    {view === 'low_confidence' && item.lowConfidenceReviewStatus === 'pending' && (
+                      <span className="flex shrink-0 items-center gap-1 pt-0.5">
+                        <button
+                          type="button"
+                          aria-label={`确认 ${item.title} 低置信分析`}
+                          disabled={lowConfidenceSavingId !== null || loading || batchSubmitting}
+                          onClick={() => void handleLowConfidenceAction(item, 'confirm')}
+                          className="h-6 border border-emerald-300 bg-emerald-50 px-1.5 text-[11px] text-emerald-800 hover:bg-emerald-100 disabled:opacity-50"
+                        >
+                          确认
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`忽略 ${item.title} 低置信分析`}
+                          disabled={lowConfidenceSavingId !== null || loading || batchSubmitting}
+                          onClick={() => void handleLowConfidenceAction(item, 'ignore')}
+                          className="h-6 border border-border bg-background px-1.5 text-[11px] text-muted-foreground hover:bg-muted disabled:opacity-50"
+                        >
+                          忽略
+                        </button>
+                      </span>
+                    )}
                   </div>
                 )
               })}

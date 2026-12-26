@@ -66,3 +66,25 @@
 - `npm test`（默认套件，含新增 `ontology-remediation`、`push-remediation`、`review-remediation`、`export-remediation`）
 
 未验证范围：线上数据分布/历史行覆盖、真实飞书发送、生产部署与迁移切换；仅本地静态与自动化验证。
+
+## 第二轮：交互补齐与业务决策定案（2026-12-27）
+
+### 业务决策
+- **01/02 Event 身份与多主题**：维持 Article 单主事件模型；不新增 Event 物化规范身份/强唯一约束，不新增多对多成员表。继续使用确定性 `eventKey` + 聚类一致性修复 Job 收敛；多主题标题按现有规则进入待复核或独立事件。
+- **17 `publicOverride` 作用域**：定为**文章级覆盖**。隐藏文章不会隐藏整个 Event；更换被隐藏的代表文章后有明确确认提示，并写 `ArticleReviewAudit(kind=public_override)`。若未来业务需要“隐藏事件”，再单独立项做事件级覆盖与审计。
+- **27 删除来源接管**：仅允许同来源 URL 的新来源在列表解析成功后接管已删除来源的文章；不做跨 URL/跨来源的隐式接管。后续多来源发现与丢弃记录分别写入 `article_discoveries`、`discarded_item_occurrences`。
+- **30 Job 终态语义**：新任务只写 `succeeded`；历史 `completed` 仅作只读兼容（`isSucceededJobStatus`），不再产生新 `completed` 写入。Job result 读取统一到 `parseJobResult`，非法 JSON 返回 `null`，旧形状保持原字段。
+- **32 历史归属**：飞书 v2 链接固化发送时 Event/来源/URL；PushLog 固化发送时来源/标题/URL；热门文章榜仍展示“当前代表标题”，不改写历史事件互动归属，历史无法还原字段按当前/未知展示，不新增全量快照表。
+
+### 前端交互补齐
+- **低置信三态**：工作台审核面板与文章库低置信队列支持“确认此分析 / 忽略低置信”，写审计并即时移出待复核队列（队列查询仅取 `lowConfidenceReviewStatus=pending`）。
+- **聚类复核显式确认**：待复核文章既可在工作台“确认独立事件/拆分”，也可搜索并显式确认归入已确认目标事件；不再依赖普通移动/拆分自动解除。
+- **阶段级技术忽略/恢复**：工作台文章行按 `process/ai/cluster/push` 展示问题阶段按钮与已忽略阶段恢复按钮，API 传对应 `stage`，不再只能整篇忽略。
+- **AI 快照恢复身份**：skipped 文章在审核面板提供“从快照恢复身份”入口，调用 `/api/articles/[id]/review` 的 identity restore。
+- **本地资源忽略**：审计清单与 `宣传视频/` 已加入 `.gitignore`，不入库、不随部署包发布。
+
+### 第二轮验证
+- `npm run lint`、`npm run typecheck` 通过。
+- `npm test -- --maxWorkers=1`：153 个测试文件、1084 项测试全部通过。
+- `npm run test:migrations`：4 项迁移/公开指纹/投递 SQL/增量迁移通过。
+- 生产构建与本地临时数据库 E2E（Playwright）：8 项全部通过，新增覆盖低置信处置、待复核显式归入、快照身份恢复、阶段级技术忽略/恢复。

@@ -368,6 +368,7 @@ export async function searchActiveEvents(query: string, excludeEventId?: string)
       id: true,
       articleCount: true,
       lastSeenAt: true,
+      clusterReviewStatus: true,
       publicStatus: true,
       pushedAt: true,
       representativeArticle: {

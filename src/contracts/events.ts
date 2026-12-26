@@ -109,6 +109,7 @@ export interface EventSearchOptionDto {
   id: string;
   articleCount: number;
   lastSeenAt: string;
+  clusterReviewStatus: string;
   publicStatus: string;
   pushedAt: string | null;
   representativeArticle: {

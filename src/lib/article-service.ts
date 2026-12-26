@@ -63,6 +63,7 @@ export interface ArticleListFilter {
   minScore?: number;
   minRelevance?: number;
   maxConfidence?: number;
+  lowConfidencePending?: boolean;
   sourceId?: string;
   search?: string;
   fetchStatus?: FetchStatus;
@@ -111,6 +112,9 @@ export function buildArticleListWhere(filter: ArticleListFilter): Prisma.Article
   if (Number.isFinite(filter.maxConfidence)) {
     where.aiStatus = 'done';
     where.aiConfidence = { lt: filter.maxConfidence };
+  }
+  if (filter.lowConfidencePending) {
+    where.lowConfidenceReviewStatus = 'pending';
   }
   if (filter.sourceId) where.sourceId = filter.sourceId;
   if (filter.fetchStatus) where.fetchStatus = filter.fetchStatus;

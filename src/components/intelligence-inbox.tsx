@@ -15,6 +15,8 @@ import type { ArticleDetailDto } from "@/contracts/articles";
 import {
   fetchArticleDetail,
   invalidateArticleDetailCache,
+  restoreArticleIdentity,
+  submitLowConfidenceReview,
   triggerArticleWorkflow,
   updateArticleEditorial,
 } from "@/features/articles-api.client";
@@ -92,7 +94,7 @@ export default function IntelligenceInbox({
   const [detailLoading, setDetailLoading] = useState(false);
   const [rowSavingId, setRowSavingId] = useState<string | null>(null);
   const [detailAction, setDetailAction] = useState<
-    "edit" | "workflow" | null
+    "edit" | "workflow" | "review" | null
   >(null);
   const [editing, setEditing] = useState(false);
   const [showFullContent, setShowFullContent] = useState(false);
@@ -270,7 +272,7 @@ export default function IntelligenceInbox({
   }, [detail?.eventId]);
 
   const {
-    confirmIndependent, mergeCurrentEvent, moveBrandCandidate, moveCurrentArticle,
+    confirmExisting, confirmIndependent, mergeCurrentEvent, moveBrandCandidate, moveCurrentArticle,
     moveCurrentArticleToBrandEvent, moveCurrentArticleToEvent, pushCurrentEvent,
     searchEvents, setRepresentative, splitArticle, splitArticles,
   } = useEventCalibrationActions({
@@ -482,6 +484,43 @@ export default function IntelligenceInbox({
     void confirmIndependent();
   }, [confirmIndependent]);
 
+  const handleConfirmExisting = useCallback((targetEventId: string, targetLabel: string) => {
+    void confirmExisting(targetEventId, targetLabel);
+  }, [confirmExisting]);
+
+  const handleLowConfidenceAction = useCallback(async (action: 'confirm' | 'ignore') => {
+    if (!detail || detailAction !== null || editing || eventAction !== null || rowSavingId !== null) return;
+    setDetailAction('review');
+    try {
+      await submitLowConfidenceReview(detail.id, action);
+      const updated = await refreshArticleDetail(detail.id);
+      await refreshSelectedEvent(updated);
+      refreshAfterMutation();
+      toast.success(action === 'confirm' ? '已确认低置信分析并留痕' : '已忽略低置信提醒并留痕');
+    } catch (error) {
+      toast.error(errorMessage(error, '低置信处置失败'));
+    } finally {
+      setDetailAction(null);
+    }
+  }, [detail, detailAction, editing, eventAction, refreshAfterMutation, refreshArticleDetail, refreshSelectedEvent, rowSavingId]);
+
+  const handleRestoreIdentity = useCallback(async () => {
+    if (!detail || detailAction !== null || editing || eventAction !== null || rowSavingId !== null) return;
+    if (!window.confirm('从 AI 快照恢复事件身份？\n\n恢复后文章会标记为 AI 已完成并重新等待事件聚类。')) return;
+    setDetailAction('review');
+    try {
+      await restoreArticleIdentity(detail.id);
+      const updated = await refreshArticleDetail(detail.id);
+      await refreshSelectedEvent(updated);
+      refreshAfterMutation();
+      toast.success('已从快照恢复事件身份，等待重新聚类');
+    } catch (error) {
+      toast.error(errorMessage(error, '恢复事件身份失败'));
+    } finally {
+      setDetailAction(null);
+    }
+  }, [detail, detailAction, editing, eventAction, refreshAfterMutation, refreshArticleDetail, refreshSelectedEvent, rowSavingId]);
+
   const handleSplitArticles = useCallback((articleIds: string[]) => {
     void splitArticles(articleIds);
   }, [splitArticles]);
@@ -624,6 +663,9 @@ export default function IntelligenceInbox({
               onChangePublicOverride={changePublicOverride}
               onPushEvent={pushCurrentEvent}
               onStartWorkflow={handleReviewWorkflow}
+              onLowConfidenceAction={(action) => void handleLowConfidenceAction(action)}
+              onRestoreIdentity={() => void handleRestoreIdentity()}
+              canRestoreIdentity={Boolean(detail.aiStatus === 'skipped' && detail.aiSnapshot && detail.aiSnapshot !== '{}')}
               onDraftChange={updateDraft}
               onSaveEditorial={handleSaveEditorial}
             />
@@ -647,6 +689,7 @@ export default function IntelligenceInbox({
               eventOptions={eventOptions}
               mergeTargetId={mergeTargetId}
               onConfirmIndependent={handleConfirmIndependent}
+              onConfirmExisting={handleConfirmExisting}
               onAutoCluster={handleClusterWorkflow}
               onSplitArticles={handleSplitArticles}
               onEventSearchChange={handleEventSearchChange}

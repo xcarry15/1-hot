@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import type { ArticleDetailDto } from '@/contracts/articles';
+import { isLowAnalysisConfidence } from '@/contracts/ai-confidence';
 import type { ArticleEditorialDraft, PushTargetSummary } from './types';
 import { StatusPill } from './workspace-primitives';
 import {
@@ -57,12 +58,15 @@ interface ArticleReviewPanelProps {
   eventPushedAt: string | null | undefined;
   rowSaving: boolean;
   eventActionPending: boolean;
-  detailAction: 'edit' | 'workflow' | null;
+  detailAction: 'edit' | 'workflow' | 'review' | null;
   editing: boolean;
   draft: ArticleEditorialDraft;
   onChangePublicOverride: (next: PublicOverride) => void;
   onPushEvent: (mode: 'manual' | 'repush') => void;
   onStartWorkflow: (startAt: 'process' | 'ai') => void;
+  onLowConfidenceAction: (action: 'confirm' | 'ignore') => void;
+  onRestoreIdentity: () => void;
+  canRestoreIdentity: boolean;
   onDraftChange: (patch: Partial<ArticleEditorialDraft>) => void;
   onSaveEditorial: () => void;
 }
@@ -84,6 +88,9 @@ export const ArticleReviewPanel = memo(function ArticleReviewPanel({
   onChangePublicOverride,
   onPushEvent,
   onStartWorkflow,
+  onLowConfidenceAction,
+  onRestoreIdentity,
+  canRestoreIdentity,
   onDraftChange,
   onSaveEditorial,
 }: ArticleReviewPanelProps) {
@@ -130,6 +137,40 @@ export const ArticleReviewPanel = memo(function ArticleReviewPanel({
             <p className="break-words whitespace-pre-line text-[13px] leading-5 text-foreground/85">
               {detail.summary.trim() || detail.excerpt.trim() || '暂无 AI 洞察。'}
             </p>
+            {isLowAnalysisConfidence(detail) && (
+              <div className="mt-2 flex flex-wrap items-center gap-1.5 border-t border-border/50 pt-2 text-[11px]" aria-label="低置信处置">
+                <span className="font-medium text-violet-800">
+                  低置信处置：
+                  {detail.lowConfidenceReviewStatus === 'confirmed'
+                    ? '已确认'
+                    : detail.lowConfidenceReviewStatus === 'ignored'
+                      ? '已忽略'
+                      : '待复核'}
+                </span>
+                {detail.lowConfidenceReviewStatus === 'pending' && (
+                  <>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-6 rounded-none px-1.5 text-[11px]"
+                      disabled={detailAction !== null || rowSaving || eventActionPending || editing}
+                      onClick={() => onLowConfidenceAction('confirm')}
+                    >
+                      确认此分析
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="h-6 rounded-none px-1.5 text-[11px]"
+                      disabled={detailAction !== null || rowSaving || eventActionPending || editing}
+                      onClick={() => onLowConfidenceAction('ignore')}
+                    >
+                      忽略低置信
+                    </Button>
+                  </>
+                )}
+              </div>
+            )}
           </div>
         </div>
 
@@ -185,6 +226,17 @@ export const ArticleReviewPanel = memo(function ArticleReviewPanel({
             >
               全量重跑
             </Button>
+            {canRestoreIdentity && (
+              <Button
+                size="sm"
+                variant="ghost"
+                className={`col-span-2 ${WORKSPACE_BUTTON_CLASS} sm:col-span-1`}
+                disabled={detailAction !== null || rowSaving || eventActionPending || editing}
+                onClick={onRestoreIdentity}
+              >
+                从快照恢复身份
+              </Button>
+            )}
           </div>
         </div>
       </section>
