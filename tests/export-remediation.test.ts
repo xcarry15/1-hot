@@ -94,7 +94,7 @@ function makeArticle(id: string, representative: boolean) {
     event: {
       id: 'e1', status: 'active', clusterReviewStatus: 'confirmed', publicStatus: 'published',
       representativeArticleId: 'a1', representativeManual: false, articleCount: 2,
-      mergedIntoId: null, pushedAt: snapshotAt,
+      mergedIntoId: null, pushedAt: snapshotAt, viewCount: 9, originalClickCount: 2,
     },
     representedEvent: representative ? { id: 'e1', representativeManual: false } : null,
     keywordHits: [],
@@ -103,11 +103,15 @@ function makeArticle(id: string, representative: boolean) {
 
 function makeDb(options: { deliveries?: Array<Record<string, unknown>> } = {}) {
   const articles = [makeArticle('a1', true), makeArticle('a2', false)];
+  const interactionCalls: Array<Record<string, unknown>> = [];
   let pageRead = false;
   let eventPages = 0;
   const model = (rows: unknown[] = []) => ({
     count: async () => rows.length,
-    findMany: async () => rows,
+    findMany: async (args?: { cursor?: unknown; skip?: number }) => {
+      if (args?.cursor || args?.skip) return [];
+      return rows;
+    },
   });
   const matches = (article: ReturnType<typeof makeArticle>, where: Record<string, unknown> | undefined) => {
     const conditions = Array.isArray(where?.AND) ? where.AND as Array<Record<string, unknown>> : [];
@@ -144,7 +148,10 @@ function makeDb(options: { deliveries?: Array<Record<string, unknown>> } = {}) {
       }],
     },
     eventInteractionDaily: {
-      groupBy: async () => [{ eventId: 'e1', _sum: { viewCount: 5, originalClickCount: 2, feishuClickCount: 3 } }],
+      groupBy: async (args: Record<string, unknown>) => {
+        interactionCalls.push(args);
+        return [{ eventId: 'e1', _sum: { viewCount: 5, originalClickCount: 2, feishuClickCount: 3 } }];
+      },
     },
     discardedItem: model(),
     source: model(),
@@ -152,7 +159,12 @@ function makeDb(options: { deliveries?: Array<Record<string, unknown>> } = {}) {
     keyword: model(),
     keywordCandidate: model(),
     pushLog: model(),
+    articleReviewAudit: model([{
+      id: 'audit-1', articleId: 'a1', kind: 'low_confidence', action: 'confirm',
+      actor: 'admin', detail: '{"aiConfidence":55}', createdAt: snapshotAt,
+    }]),
     _eventPages: () => eventPages,
+    _interactionCalls: interactionCalls,
   };
 }
 
@@ -173,6 +185,7 @@ describe('31 互动日表导出与 21 投递摘要口径', () => {
       '浏览次数（事件代表行）': 5,
       '原文点击次数（事件代表行）': 2,
       '飞书原文点击次数（事件代表行）': 3,
+      '互动历史覆盖说明': 'Event 累计互动高于日表覆盖（历史缺失/未知）',
       投递摘要状态码: 'complete',
       当前处理结论: '已公开并已推送',
     });
@@ -182,6 +195,16 @@ describe('31 互动日表导出与 21 投递摘要口径', () => {
       '浏览次数（事件代表行）': '',
       '原文点击次数（事件代表行）': '',
       '飞书原文点击次数（事件代表行）': '',
+      '互动历史覆盖说明': '',
+    });
+    const workbook = XLSX.read(result.buffer, { cellDates: true });
+    const audits = XLSX.utils.sheet_to_json<Record<string, unknown>>(workbook.Sheets['复核审计'], { defval: '' });
+    expect(audits[0]).toMatchObject({
+      '复核审计 ID': 'audit-1',
+      '文章 ID': 'a1',
+      复核类型: 'low_confidence',
+      复核动作: 'confirm',
+      操作者: 'admin',
     });
   });
 
@@ -215,5 +238,11 @@ describe('31 互动日表导出与 21 投递摘要口径', () => {
       投递摘要状态码: 'failed',
       当前处理结论: expect.stringContaining('失败'),
     });
+  });
+
+  it('来源筛选按发生时 sourceId 过滤互动日表', async () => {
+    const db = makeDb();
+    await buildExportWorkbook(db as never, { ...DEFAULT_EXPORT_FILTER, sourceIds: ['s1'] }, snapshotAt);
+    expect(db._interactionCalls[0]).toMatchObject({ where: { sourceId: { in: ['s1'] } } });
   });
 });

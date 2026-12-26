@@ -14,6 +14,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     if (!mode) return NextResponse.json({ error: '推送模式无效' }, { status: 400 });
     const confirmRisk = body.confirmRisk === true;
     const confirmUnknown = body.confirmUnknown === true;
+    const targetIds = Array.isArray(body.targetIds)
+      ? body.targetIds.filter((value: unknown): value is string => typeof value === 'string' && value.length > 0).slice(0, 50)
+      : undefined;
     const error = mode === 'repush' && !confirmRisk
       ? '完整重新推送会再次发送已成功目标，需要显式确认'
         : null;
@@ -25,6 +28,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         confirmUnknown,
         actor: 'admin',
         reason: mode === 'repush' ? 'manual_repush_all' : 'manual_force_push',
+        targetIds,
       }),
     );
     return NextResponse.json(result, { status: result.status === 'failed' ? 409 : 200 });

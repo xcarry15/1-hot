@@ -24,6 +24,7 @@ import {
   withTechnicalStageIgnore,
 } from '@/lib/technical-ignore';
 import { jobResultSchemaVersion, parseJobResult, withJobResultSchema, runtimeSourceIdsFromJob } from '@/lib/job-result';
+import { buildAiResetData } from '@/lib/article-ai-reset';
 import {
   buildFeishuOriginalUrl,
   decodeFeishuOriginalLink,
@@ -181,6 +182,15 @@ describe('29 技术忽略按阶段隔离', () => {
   it('旧行只有 technicalIgnoredAt 时按全阶段兼容', () => {
     expect(parseIgnoredTechnicalStages({ technicalIgnoredAt: new Date(), technicalIgnoredStages: '' }))
       .toEqual(new Set(['process', 'ai', 'cluster', 'push']));
+  });
+});
+
+describe('13 AI 重置保留最近快照证据', () => {
+  it('重置清理字段但不清空 aiSnapshot 与人工覆盖列表', () => {
+    const reset = buildAiResetData();
+    expect(reset).not.toHaveProperty('aiSnapshot');
+    expect(reset).not.toHaveProperty('manualOverrides');
+    expect(reset).toMatchObject({ skipCode: '', aiStatus: 'pending' });
   });
 });
 

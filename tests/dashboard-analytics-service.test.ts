@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   eventFindMany: vi.fn(),
   interactionGroupBy: vi.fn(),
   aiInvocationGroupBy: vi.fn(),
+  pushStates: vi.fn(),
 }));
 
 vi.mock('@/lib/db', () => ({
@@ -29,6 +30,8 @@ vi.mock('@/lib/db', () => ({
     aiInvocation: { groupBy: mocks.aiInvocationGroupBy },
   },
 }));
+
+vi.mock('@/lib/push/delivery', () => ({ getPushTargetStatesForEvents: mocks.pushStates }));
 
 import {
   getDashboardAnalytics,
@@ -51,6 +54,7 @@ describe('运营统计时间与 Event 口径', () => {
     mocks.eventFindMany.mockResolvedValue([]);
     mocks.interactionGroupBy.mockResolvedValue([]);
     mocks.aiInvocationGroupBy.mockResolvedValue([]);
+    mocks.pushStates.mockResolvedValue(new Map());
     mocks.sourceFindMany.mockResolvedValue([{
       id: 'source-1',
       name: '测试源',
@@ -100,6 +104,9 @@ describe('运营统计时间与 Event 口径', () => {
       pushedAt: new Date('2026-08-05T02:00:00.000Z'),
       representativeArticle: { sourceId: 'source-1', isAd: false },
     }]);
+    mocks.pushStates.mockResolvedValueOnce(new Map([['e1', [{
+      latestStatus: 'success', latestUpdatedAt: new Date('2026-08-05T02:00:00.000Z'),
+    }]]]));
 
     const result = await getDashboardAnalytics('today');
 
@@ -107,6 +114,52 @@ describe('运营统计时间与 Event 口径', () => {
       date: '2026-08-05', count: 1, publicCount: 1, pushedCount: 1,
     }]);
     expect(result.summary.pushed).toBe(1);
+  });
+
+  it('当前启用目标未全部成功时即使 pushedAt 存在也不计当前完成', async () => {
+    const now = new Date();
+    mocks.sourceFindMany.mockResolvedValueOnce([{
+      id: 'source-1', name: '测试源', status: 'normal', enabled: true, lastFetchedAt: null,
+    }]);
+    mocks.eventFindMany.mockResolvedValueOnce([{
+      id: 'e1',
+      publicPublishedAt: now,
+      pushedAt: now,
+      representativeArticle: { sourceId: 'source-1', isAd: false },
+    }]);
+    mocks.pushStates.mockResolvedValueOnce(new Map([['e1', [
+      { latestStatus: 'success', latestUpdatedAt: now },
+      { latestStatus: 'failure', latestUpdatedAt: now },
+    ]]]));
+    const result = await getDashboardAnalytics('today');
+    expect(result.summary.pushed).toBe(0);
+  });
+
+  it('发送时 PushLog 来源快照优先于当前代表来源', async () => {
+    const now = new Date();
+    mocks.sourceFindMany.mockResolvedValueOnce([
+      { id: 'source-1', name: '当前源', status: 'normal', enabled: true, lastFetchedAt: null },
+      { id: 'source-2', name: '历史源', status: 'normal', enabled: true, lastFetchedAt: null },
+    ]);
+    mocks.eventFindMany.mockResolvedValueOnce([{
+      id: 'e1', publicPublishedAt: now, pushedAt: now,
+      representativeArticle: { sourceId: 'source-1', isAd: false },
+    }]);
+    mocks.pushStates.mockResolvedValueOnce(new Map([['e1', [{
+      latestStatus: 'success', latestUpdatedAt: now,
+    }]]]));
+    const { db } = await import('@/lib/db');
+    (db as unknown as { pushLog?: { findMany: ReturnType<typeof vi.fn> } }).pushLog = {
+      findMany: vi.fn(async () => [{ eventId: 'e1', sourceId: 'source-2', createdAt: now }]),
+    };
+    try {
+      const result = await getDashboardAnalytics('today');
+      const byId = new Map(result.sources.map((source) => [source.id, source.pushed]));
+      expect(byId.get('source-1')).toBe(0);
+      expect(byId.get('source-2')).toBe(1);
+    } finally {
+      delete (db as unknown as { pushLog?: unknown }).pushLog;
+    }
   });
 
   it('同一 Event 只把非代表 Article 计为重复', async () => {

@@ -34,6 +34,8 @@ export interface PushEventOptions {
   confirmRisk?: boolean;
   actor?: string;
   reason?: string;
+  /** 人工补发时显式限定目标（PushTarget.id）；不传则保持原有模式语义。 */
+  targetIds?: string[];
 }
 
 const DELIVERY_LEASE_DURATION_MS = 120_000;
@@ -372,7 +374,12 @@ async function pushEventToFeishuInternal(
 
   const cVersion = contentVersion(article);
   const targetStates = await getPushTargetStates(eventId);
+  const restrictedTargetIds = (mode === 'manual_force' || mode === 'repush_all')
+    && options.targetIds && options.targetIds.length > 0
+    ? new Set(options.targetIds)
+    : null;
   const selectedUrls = new Set(targetStates.filter((target) => {
+    if (restrictedTargetIds && (!target.targetId || !restrictedTargetIds.has(target.targetId))) return false;
     if (target.latestStatus === 'sending') return false;
     if (mode === 'repush_all') return true;
     if (mode === 'retry_failed') return target.latestStatus === 'failure';
@@ -389,6 +396,9 @@ async function pushEventToFeishuInternal(
   }
   if ((mode === 'normal' || mode === 'retry_failed') && targetStates.some((target) => target.latestStatus === 'sending')) {
     return emptyPushResult(mode, 'failed', '存在正在投递的目标，请等待本轮投递结束', enabled.length);
+  }
+  if (restrictedTargetIds && selectedUrls.size === 0) {
+    return emptyPushResult(mode, 'failed', '指定的推送目标不存在、未启用或已成功，无法补发', enabled.length);
   }
   if (mode === 'retry_failed' && selectedUrls.size === 0) {
     return emptyPushResult(mode, 'failed', '当前没有失败的推送目标', enabled.length);

@@ -4,6 +4,9 @@ import { getPublicDateKey } from '@/lib/shared/public-date';
 import { getAIInvocationStats } from '@/lib/ai-invocation-service';
 import { getBusinessSkipLabel } from '@/lib/article-pipeline-status';
 import { parseJobResult } from '@/lib/job-result';
+import { recentActivityWithLineageWhere } from '@/lib/event/event-lineage-query';
+import { getPushTargetStatesForEvents } from '@/lib/push/delivery';
+import { summarizeDeliveryStates } from '@/lib/push/delivery-summary';
 import { technicalSkipWhere } from '@/lib/article-skip-reason';
 import { notIgnoredForTechnicalStage } from '@/lib/technical-ignore';
 
@@ -337,7 +340,6 @@ async function buildDashboardAnalytics(
     ? { gte: dateKey(window.startAt), lte: dateKey(window.endAt) }
     : { lte: dateKey(window.endAt) };
   const sourceFilter = sourceId ? { sourceId } : {};
-  const eventSourceFilter = sourceId ? { representativeArticle: { is: { sourceId } } } : {};
   const currentAiQueueBaseWhere: Prisma.ArticleWhereInput = {
     aiStatus: { in: ['pending', 'failed'] },
     fetchStatus: 'fetched',
@@ -432,13 +434,25 @@ async function buildDashboardAnalytics(
       _sum: { viewCount: true, originalClickCount: true },
     }),
     db.event.findMany({
-      where: {
-        ...eventSourceFilter,
-        OR: [
-          { publicPublishedAt: timeWhere },
-          { pushedAt: timeWhere },
-        ],
-      },
+      where: sourceId
+        ? {
+            AND: [
+              recentActivityWithLineageWhere({
+                lte: window.endAt,
+                ...(window.startAt ? { gte: window.startAt } : {}),
+              }),
+              {
+                OR: [
+                  { representativeArticle: { is: { sourceId } } },
+                  { pushLogs: { some: { status: 'success', sourceId } } },
+                ],
+              },
+            ],
+          }
+        : recentActivityWithLineageWhere({
+            lte: window.endAt,
+            ...(window.startAt ? { gte: window.startAt } : {}),
+          }),
       select: {
         id: true,
         publicPublishedAt: true,
@@ -451,9 +465,10 @@ async function buildDashboardAnalytics(
     typeof pushLogModel?.findMany === 'function'
       ? pushLogModel.findMany({
           where: { status: 'success', createdAt: timeWhere, sourceId: { not: null } },
-          select: { eventId: true, sourceId: true },
+          orderBy: { createdAt: 'desc' },
+          select: { eventId: true, sourceId: true, createdAt: true },
         }).catch(() => [])
-      : Promise.resolve([] as Array<{ eventId: string; sourceId: string | null }>),
+      : Promise.resolve([] as Array<{ eventId: string; sourceId: string | null; createdAt?: Date }>),
     getAIInvocationStats(window.startAt, window.endAt, sourceId),
     aiJobHistoryPromise,
     db.article.groupBy({
@@ -476,6 +491,17 @@ async function buildDashboardAnalytics(
       },
     }),
   ]);
+
+  const pushLogSourceByEvent = new Map<string, string>();
+  for (const log of pushSuccessLogs as Array<{ eventId: string; sourceId: string | null }>) {
+    if (log.sourceId && !pushLogSourceByEvent.has(log.eventId)) {
+      pushLogSourceByEvent.set(log.eventId, log.sourceId);
+    }
+  }
+  const activityEventIds = (eventActivities as Array<{ id: string }>).map((event) => event.id);
+  const pushStatesByEvent = activityEventIds.length > 0
+    ? await getPushTargetStatesForEvents(activityEventIds)
+    : new Map();
 
   const currentAiQueue = { ready: 0, cooling: 0, failed: 0 };
   for (const row of currentAiReadyByStatus) {
@@ -587,27 +613,36 @@ async function buildDashboardAnalytics(
     source.originalClicks += row._sum.originalClickCount ?? 0;
   }
 
-  // 推送是 Event 级动作；优先按 PushLog 发送时来源快照归因，历史无快照才回退当前代表来源。
-  const loggedEventIds = new Set<string>();
-  const countedPushPairs = new Set<string>();
-  for (const log of pushSuccessLogs as Array<{ eventId: string; sourceId: string | null }>) {
-    if (!log.sourceId) continue;
-    loggedEventIds.add(log.eventId);
-    const pair = `${log.eventId}:${log.sourceId}`;
-    if (countedPushPairs.has(pair)) continue;
-    countedPushPairs.add(pair);
-    const source = getSourceStats(log.sourceId);
-    if (!source) continue;
-    source.pushed += 1;
-  }
+  // 推送是 Event 级动作：当前启用目标全部成功才算当前完成；来源优先取发送时 PushLog 快照。
+  const deliverySummaries = new Map<string, { currentComplete: boolean; completionAt: Date | null }>();
   for (const event of eventActivities) {
-    if (loggedEventIds.has(event.id)) continue;
-    const representative = event.representativeArticle;
-    if (!representative) continue;
-    const source = getSourceStats(representative.sourceId);
-    if (!source || !event.pushedAt || !isWithinRange(event.pushedAt, window)) continue;
-    source.pushed += 1;
-    if (representative.isAd) source.pushedAds += 1;
+    const rawStates = (pushStatesByEvent.get(event.id) ?? []) as Array<{
+      latestStatus: string;
+      latestUpdatedAt?: Date;
+    }>;
+    const states = rawStates.map((state) => ({
+      latestStatus: state.latestStatus as 'success' | 'failure' | 'never_attempted' | 'unknown' | 'sending',
+    }));
+    const summary = summarizeDeliveryStates(states, {
+      historySent: Boolean(event.pushedAt) || states.some((state) => state.latestStatus === 'success'),
+    });
+    const successTimes = rawStates
+      .filter((state) => state.latestStatus === 'success' && state.latestUpdatedAt instanceof Date)
+      .map((state) => state.latestUpdatedAt!.getTime());
+    const completionAt = summary.currentComplete
+      ? new Date(Math.max(...successTimes, event.pushedAt?.getTime() ?? 0))
+      : null;
+    deliverySummaries.set(event.id, { currentComplete: summary.currentComplete, completionAt });
+    if (!summary.currentComplete) continue;
+    const attributedSourceId = pushLogSourceByEvent.get(event.id) ?? event.representativeArticle?.sourceId;
+    if (sourceId && attributedSourceId !== sourceId) continue;
+    if (!attributedSourceId) continue;
+    const source = getSourceStats(attributedSourceId);
+    if (!source) continue;
+    if (completionAt && isWithinRange(completionAt, window)) {
+      source.pushed += 1;
+      if (event.representativeArticle?.isAd) source.pushedAds += 1;
+    }
   }
 
   const sourceRows = sources.map((source) => ({
@@ -689,12 +724,17 @@ async function buildDashboardAnalytics(
     counts.newCount += 1;
   }
   for (const event of eventActivities) {
-    if (event.publicPublishedAt && isWithinRange(event.publicPublishedAt, window)) {
+    const repSourceMatches = !sourceId || event.representativeArticle?.sourceId === sourceId;
+    if (repSourceMatches && event.publicPublishedAt && isWithinRange(event.publicPublishedAt, window)) {
       const counts = dailyArticleCounts.get(dateKey(event.publicPublishedAt));
       if (counts) counts.publicCount += 1;
     }
-    if (event.pushedAt && isWithinRange(event.pushedAt, window)) {
-      const counts = dailyArticleCounts.get(dateKey(event.pushedAt));
+    const delivery = deliverySummaries.get(event.id);
+    const attributedSourceId = pushLogSourceByEvent.get(event.id) ?? event.representativeArticle?.sourceId;
+    if (delivery?.currentComplete && delivery.completionAt
+      && (!sourceId || attributedSourceId === sourceId)
+      && isWithinRange(delivery.completionAt, window)) {
+      const counts = dailyArticleCounts.get(dateKey(delivery.completionAt));
       if (counts) counts.pushedCount += 1;
     }
   }

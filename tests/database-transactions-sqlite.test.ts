@@ -987,6 +987,23 @@ describe('真实 SQLite 的代表与公开状态恢复', () => {
     }
   });
 
+  it('合并来源近窗推送成功时，重复稿发送前查重能召回目标 Event', async () => {
+    const { findRecentPushedEventDuplicate } = await import('@/lib/event-clustering-service');
+    const now = new Date();
+    await db.event.create({ data: {
+      id: 's-pushed', status: 'merged', mergedIntoId: 'e1', pushedAt: now,
+      firstSeenAt: now, lastSeenAt: now,
+    } });
+    await db.article.create({ data: {
+      id: 'dup-incoming', sourceId: 's1', url: 'https://example.com/dup-incoming',
+      title: 'a1', cleanContent: '正文', publishedAt: now, createdAt: now,
+      aiStatus: 'done', clusterStatus: 'pending', fetchStatus: 'fetched',
+    } });
+    await expect(findRecentPushedEventDuplicate('dup-incoming', 'new-event')).resolves.toMatchObject({
+      eventId: 'e1',
+    });
+  });
+
   it('恢复备份时撤回被删除来源的代表，并从重新启用的来源选择代表', async () => {
     await db.source.create({ data: { id: 's2', name: '历史来源', url: 'https://example.com/feed', deletedAt: new Date() } });
     await db.article.update({ where: { id: 'a2' }, data: { sourceId: 's2' } });

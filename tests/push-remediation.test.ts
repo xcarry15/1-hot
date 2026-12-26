@@ -235,6 +235,22 @@ describe('07/22/23/26 推送统一规则整改', () => {
     });
   });
 
+  it('人工补发可显式限定目标 id，仅向所选目标发送', async () => {
+    const a = 'https://hook/a';
+    const b = 'https://hook/b';
+    configureTargets([a, b]);
+    mocks.queryRaw
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([deliveryRow(a, 'succeeded'), deliveryRow(b, 'succeeded')]);
+    const result = await pushEventToFeishu('e1', 'manual_force', undefined, {
+      confirmUnknown: true,
+      targetIds: [targetIdFor(b)],
+    });
+    expect(result.status).toBe('completed');
+    expect(mocks.sendWebhook).toHaveBeenCalledTimes(1);
+    expect(mocks.sendWebhook.mock.calls[0][0].url).toBe(b);
+  });
+
   it('真实失败与阻断分离：投递失败才递增 pushRetryCount', async () => {
     configureTargets(['https://hook/a']);
     mocks.sendWebhook.mockResolvedValueOnce({ ok: false, retryCount: 0, errorMessage: 'HTTP 500' });

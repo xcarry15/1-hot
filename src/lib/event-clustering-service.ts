@@ -18,6 +18,7 @@ import { invalidatePublicArticleCache } from '@/lib/public-article-cache';
 import { refreshEventPublicPublication } from '@/lib/public-publication-service';
 import { recalculateEvent } from '@/lib/event/event-recalculation-service';
 import { markEventDirty, repairAttachedClusterArticle } from '@/lib/event/event-consistency-service';
+import { recentPushLineageWhere } from '@/lib/event/event-lineage-query';
 import { assertNotAborted } from '@/lib/worker-stop';
 import {
   articleDate,
@@ -141,13 +142,10 @@ export async function findRecentPushedEventDuplicate(articleId: string, eventId:
   if (!article || !article.createdAt) return null;
   const cutoff = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000);
   const baseWhere = {
-      id: { not: eventId },
-      status: 'active',
-      OR: [
-        { pushedAt: { not: null, gte: cutoff } },
-        // 只要有一个目标成功，部分投递的事件也不能被另一篇重复稿再次发送。
-        { deliveries: { some: { status: 'succeeded', sentAt: { gte: cutoff } } } },
-      ],
+    id: { not: eventId },
+    status: 'active',
+    // 覆盖 active Event 自身及合并血缘（有界 3 层）；只认明确离开窗口内的成功投递/历史 pushedAt。
+    ...recentPushLineageWhere(cutoff),
   } satisfies Prisma.EventWhereInput;
   const rows = await loadCandidateRows(article, baseWhere);
   const matches = rows

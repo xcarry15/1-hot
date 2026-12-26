@@ -101,6 +101,7 @@ const SHEET_DISPLAY_NAMES: Record<string, string> = {
   KeywordCandidates: '候选关键词',
   FetchLogs: '抓取日志 ID',
   PushLogs: '推送日志',
+  ReviewAudits: '复核审计',
 };
 
 const HEADER_LABELS: Record<string, string> = {
@@ -194,6 +195,11 @@ const HEADER_LABELS: Record<string, string> = {
   viewCount: '浏览次数（事件代表行）',
   originalClickCount: '原文点击次数（事件代表行）',
   feishuClickCount: '飞书原文点击次数（事件代表行）',
+  interactionHistoryNote: '互动历史覆盖说明',
+  reviewAuditId: '复核审计 ID',
+  kind: '复核类型',
+  action: '复核动作',
+  actor: '操作者',
   pushSummary: '投递摘要状态码',
   pushSummaryLabel: '投递摘要说明',
   pushStatusReason: '投递状态说明',
@@ -290,7 +296,7 @@ const ARTICLE_HEADERS = [
   'skipReason', 'skipCode', 'aiRetryCount', 'nextAiRetryAt', 'isAd',
   'publicOverride', 'publicStatus', 'publicStatusLabel', 'publicPublishedAt', 'publicRevokedAt',
   'publicPublicationReason', 'publicPublicationEvaluatedAt', 'publicContentUpdatedAt',
-  'viewCount', 'originalClickCount', 'feishuClickCount', 'publishedAt', 'createdAt', 'updatedAt',
+  'viewCount', 'originalClickCount', 'feishuClickCount', 'interactionHistoryNote', 'publishedAt', 'createdAt', 'updatedAt',
   'isRepresentative', 'representativeEventId', 'eventStatus', 'eventStatusLabel', 'eventPushedAt',
   'pushSummary', 'pushSummaryLabel', 'pushStatusReason',
 ] as const;
@@ -300,6 +306,9 @@ const SOURCE_HEADERS = [
   'consecutiveFailures', 'circuitBreakerUntil', 'lastFetchedAt', 'createdAt', 'updatedAt', 'deletedAt',
 ] as const;
 const FETCH_LOG_HEADERS = ['fetchLogId', 'sourceId', 'status', 'statusLabel', 'errorMessage', 'itemsFound', 'createdAt'] as const;
+const REVIEW_AUDIT_HEADERS = [
+  'reviewAuditId', 'articleId', 'kind', 'action', 'actor', 'detail', 'createdAt',
+] as const;
 const PUSH_LOG_HEADERS = [
   'pushLogId', 'eventId', 'representativeArticleId', 'targetId', 'status', 'statusLabel', 'errorMessage',
   'retryCount', 'webhookRemark', 'createdAt',
@@ -637,7 +646,11 @@ async function loadInteractionSums(
   const dateKey: Prisma.StringFilter = { lte: getPublicDateKey(snapshotAt) };
   if (from) dateKey.gte = getPublicDateKey(from);
   if (to) dateKey.lt = getPublicDateKey(to);
-  const where = { eventId: { in: ids }, dateKey };
+  const where = {
+    eventId: { in: ids },
+    dateKey,
+    ...(filter.sourceIds.length > 0 ? { sourceId: { in: filter.sourceIds } } : {}),
+  };
   try {
     if (typeof model.groupBy === 'function') {
       const rows = await model.groupBy({
@@ -856,11 +869,13 @@ function makeArticleRow(article: Prisma.ArticleGetPayload<{
       articleCount: true;
       mergedIntoId: true;
       pushedAt: true;
+      viewCount: true;
+      originalClickCount: true;
     } };
     representedEvent: { select: { id: true; representativeManual: true } };
     keywordHits: { include: { keyword: true } };
   };
-}>, deliverySummary?: EventDeliverySummary, interactions?: { viewCount: number; originalClickCount: number; feishuClickCount: number }): SheetRow {
+}>, deliverySummary?: EventDeliverySummary, interactions?: { viewCount: number; originalClickCount: number; feishuClickCount: number }, fullInteractionWindow = true): SheetRow {
   const isRepresentative = Boolean(article.representedEvent);
   const decision = deriveArticleExportDecision({
     fetchStatus: article.fetchStatus,
@@ -878,6 +893,12 @@ function makeArticleRow(article: Prisma.ArticleGetPayload<{
   });
   const keywordHitIds = article.keywordHits.map((hit) => hit.keywordId);
   const matchedKeywords = article.keywordHits.map((hit) => hit.keyword.word);
+  const dailyViews = interactions?.viewCount ?? 0;
+  const dailyOriginalClicks = interactions?.originalClickCount ?? 0;
+  const interactionHistoryNote = isRepresentative && fullInteractionWindow
+    && ((article.event?.viewCount ?? 0) > dailyViews || (article.event?.originalClickCount ?? 0) > dailyOriginalClicks)
+    ? 'Event 累计互动高于日表覆盖（历史缺失/未知）'
+    : '';
 
   return [
     article.id,
@@ -968,6 +989,7 @@ function makeArticleRow(article: Prisma.ArticleGetPayload<{
     isRepresentative ? (interactions?.viewCount ?? 0) : '',
     isRepresentative ? (interactions?.originalClickCount ?? 0) : '',
     isRepresentative ? (interactions?.feishuClickCount ?? 0) : '',
+    interactionHistoryNote,
     dateCell(article.publishedAt),
     dateCell(article.createdAt),
     dateCell(article.updatedAt),
@@ -1008,6 +1030,7 @@ export async function buildExportWorkbook(
   add('KeywordCandidates', KEYWORD_CANDIDATE_HEADERS, [24, 48, 16, 80, 16, 24, 24]);
   add('FetchLogs', FETCH_LOG_HEADERS, [24, 24, 16, 80, 12, 24]);
   add('PushLogs', PUSH_LOG_HEADERS, [24, 24, 24, 24, 16, 80, 12, 32, 24]);
+  add('ReviewAudits', REVIEW_AUDIT_HEADERS, [24, 24, 18, 20, 16, 80, 24]);
 
   const eventIds = new Set<string>();
   const sourceIds = new Set<string>();
@@ -1050,6 +1073,8 @@ export async function buildExportWorkbook(
           articleCount: true,
           mergedIntoId: true,
           pushedAt: true,
+          viewCount: true,
+          originalClickCount: true,
         } },
         representedEvent: { select: { id: true, representativeManual: true } },
         keywordHits: {
@@ -1069,10 +1094,12 @@ export async function buildExportWorkbook(
       ? allDeliverySummaries
       : await loadDeliverySummaries(tx, pageEventIds, snapshotAt, pushedAtOverrides);
     const pageInteractions = await loadInteractionSums(tx, pageEventIds, filter, snapshotAt);
+    const fullInteractionWindow = filter.from.trim() === '' && filter.to.trim() === '' && filter.sourceIds.length === 0;
     sheets.Articles.append(page.map((article) => makeArticleRow(
       article,
       article.eventId ? pageSummaries.get(article.eventId) : undefined,
       article.eventId ? pageInteractions.get(article.eventId) : undefined,
+      fullInteractionWindow,
     )));
     for (const article of page) {
       sourceIds.add(article.sourceId);
@@ -1225,6 +1252,37 @@ export async function buildExportWorkbook(
       (chunk, cursor) => tx.pushLog.findMany({ where: { eventId: { in: chunk }, createdAt: { lte: snapshotAt } }, orderBy: { id: 'asc' }, take: EXPORT_BATCH_SIZE, ...(cursor ? { skip: 1, cursor: { id: cursor } } : {}) }),
       appendPushLogs,
     );
+  }
+
+  const auditModel = (tx as unknown as {
+    articleReviewAudit?: {
+      findMany?: (args: unknown) => Promise<Array<{
+        id: string; articleId: string; kind: string; action: string; actor: string; detail: string; createdAt: Date;
+      }>>;
+    };
+  }).articleReviewAudit;
+  if (typeof auditModel?.findMany === 'function') {
+    let auditCursor: string | undefined;
+    while (true) {
+      const page = await auditModel.findMany({
+        where: { createdAt: { lte: snapshotAt } },
+        orderBy: { id: 'asc' },
+        take: EXPORT_BATCH_SIZE,
+        ...(auditCursor ? { skip: 1, cursor: { id: auditCursor } } : {}),
+      });
+      if (!page || page.length === 0) break;
+      sheets.ReviewAudits.append(page.map((row) => [
+        row.id,
+        row.articleId,
+        row.kind,
+        row.action,
+        row.actor,
+        redactJson(row.detail),
+        dateCell(row.createdAt),
+      ]));
+      await checkpoint('ReviewAudits', `已写入 ${sheets.ReviewAudits.count} 条复核审计`);
+      auditCursor = page[page.length - 1]!.id;
+    }
   }
 
   const exportCompletedAt = new Date();

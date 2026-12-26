@@ -71,7 +71,10 @@ describe('缺少单一事件身份的转载归并', () => {
     await expect(findRecentPushedEventDuplicate('new', 'new-event')).resolves.toMatchObject({ eventId: 'old-event', evidence: { exactTitle: true } });
     expect(db.article.findMany).toHaveBeenCalledWith(expect.objectContaining({
       where: expect.objectContaining({ event: { is: expect.objectContaining({
-        OR: expect.arrayContaining([expect.objectContaining({ deliveries: expect.objectContaining({ some: expect.objectContaining({ status: 'succeeded' }) }) })]),
+        OR: expect.arrayContaining([
+          expect.objectContaining({ deliveries: expect.objectContaining({ some: expect.objectContaining({ status: 'succeeded' }) }) }),
+          expect.objectContaining({ mergedEvents: expect.any(Object) }),
+        ]),
       }) } }),
     }));
   });

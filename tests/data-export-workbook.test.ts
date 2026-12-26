@@ -219,11 +219,12 @@ describe('Excel 导出工作簿', () => {
       '候选关键词',
       '抓取日志 ID',
       '推送日志',
+      '复核审计',
     ]);
     expect(workbook.SheetNames).not.toContain('文章正文');
     expect(workbook.SheetNames).not.toContain('长文本分片');
     expect(meta.some((row) => row[0] === '导出任务 ID' && row[1] === 'export-1')).toBe(true);
-    expect(meta.some((row) => row[0] === '导出格式版本' && row[1] === 7)).toBe(true);
+    expect(meta.some((row) => row[0] === '导出格式版本' && row[1] === 8)).toBe(true);
     expect(meta.some((row) => row[0] === '错误数量' && row[1] === 0)).toBe(true);
     expect(meta.some((row) => String(row[0]).includes('ISO'))).toBe(false);
   });

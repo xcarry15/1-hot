@@ -88,3 +88,20 @@
 - `npm test -- --maxWorkers=1`：153 个测试文件、1084 项测试全部通过。
 - `npm run test:migrations`：4 项迁移/公开指纹/投递 SQL/增量迁移通过。
 - 生产构建与本地临时数据库 E2E（Playwright）：8 项全部通过，新增覆盖低置信处置、待复核显式归入、快照身份恢复、阶段级技术忽略/恢复。
+
+## 第三轮：按复核建议补强高风险边界（2026-12-27）
+
+- **07 合并血缘查重**：`findRecentPushedEventDuplicate` 的窗口条件改为查询 Event 自身及有界合并血缘（3 层）内的 `pushedAt`/成功 Delivery；投递层仍按目标判断重复成功，不误拦尚未向该目标发送的新事件。人工补发支持 `targetIds` 显式限定目标并写入覆盖审计。
+- **21/31 看板与导出统一**：
+  - 看板当前推送统计改用当前启用目标全部成功的统一投递摘要，不再以 `pushedAt` 是否非空代替；历史来源优先取 PushLog 发送时快照；每日推送数按当前完成时间归档。
+  - Excel 互动日表聚合在来源筛选时按发生时 `sourceId` 过滤；新增“互动历史覆盖说明”，当 Event 累计互动高于日表覆盖且未按范围/来源裁剪时标记历史缺失/未知。
+  - 看板推送事件查询沿有界合并血缘识别范围内完成动作。
+- **12/04 审计导出**：Excel 新增“复核审计”工作表，导出 `ArticleReviewAudit`（低置信、聚类复核、快照恢复、公开覆盖），格式版本升至 8。
+- **11 历史占位清理**：新增 migration `20261227040000_clean_ai_failure_placeholder`，清理未被人工覆盖的历史 `[AI 处理失败]` 摘要。
+- **13 快照契约统一**：AI 重置不再清空 `aiSnapshot` 与人工覆盖列表，最近 AI 证据保留用于恢复。
+
+### 第三轮验证（本地）
+- 新增/更新 targeted tests：`event-clustering-service`（合并血缘查询）、`database-transactions-sqlite`（合并来源重复召回）、`push-remediation`（显式目标补发）、`dashboard-analytics-service`（当前启用目标全部成功与历史来源快照）、`export-remediation`/`data-export-workbook`（复核审计/历史覆盖/来源筛选）、`ontology-remediation`（快照保留）。
+- `npm run test:migrations` 4 项通过；`database-transactions-sqlite` 89 项通过。
+- `npm test -- --maxWorkers=1`：153 个测试文件、1090 项测试通过。
+- 生产构建与本地临时库 Playwright E2E：8 项通过。
