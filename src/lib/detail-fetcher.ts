@@ -1,4 +1,4 @@
-import * as cheerio from 'cheerio';
+import { loadHtml } from './html';
 import type { Prisma } from '@prisma/client';
 import { db } from './db';
 import { fetchCanyin88Detail } from './parser-canyin88';
@@ -113,7 +113,7 @@ export async function markArticleFetchFailure(
 }
 
 function extractLinkshopOriginalSource(html: string): string | null {
-  const $ = cheerio.load(html);
+  const $ = loadHtml(html);
   const authorText = $('span.author').first().text().trim();
   if (!authorText) return null;
   const parts = authorText.split(/\s+/);

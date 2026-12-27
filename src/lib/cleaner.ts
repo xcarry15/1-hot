@@ -8,7 +8,7 @@
  * 3. meaningfulTextLength() → 有意义文本字符数（去标签+去空白）
  */
 
-import * as cheerio from 'cheerio';
+import { loadHtml } from './html';
 
 // 按实际正文容器取 DOM 子树，不能从开始标签一直取到整页末尾。
 const ARTICLE_BODY_SELECTORS = [
@@ -30,7 +30,7 @@ const HTML_NOISE_SELECTOR = [
 /** 保留来源指定容器；仅对已知宽容器收缩到明确的原文子树。 */
 export function extractArticleBody(fullHtml: string, contentSelector?: string): string {
   if (!fullHtml) return '';
-  const $ = cheerio.load(fullHtml);
+  const $ = loadHtml(fullHtml);
   const root = $.root();
   let scope: ReturnType<typeof $> = root;
   if (contentSelector?.trim()) {
@@ -107,7 +107,7 @@ const NOISE_PATTERNS = [
 /** DOM 删除噪声块，保留嵌套正文及段落结束边界。 */
 function removeHtmlNoise(html: string): string {
   if (!/<[a-z][a-z0-9:-]*(?:\s|\/?>)/i.test(html)) return html;
-  const $ = cheerio.load(html, {}, false);
+  const $ = loadHtml(html, {}, false);
   $(HTML_NOISE_SELECTOR).remove();
   return $.html();
 }

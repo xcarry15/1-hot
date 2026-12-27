@@ -1,4 +1,4 @@
-import * as cheerio from 'cheerio';
+import { loadHtml } from './html';
 import {
   ensureResponseTextWithinLimit,
   fetchHtmlDetailed,
@@ -223,7 +223,7 @@ function extractStructuredItems(
   baseUrl: string,
   config: HtmlConfig
 ): Array<{ title: string; url: string; summary?: string; publishedAt?: string }> {
-  const $ = cheerio.load(html);
+  const $ = loadHtml(html);
   const items: Array<{ title: string; url: string; summary?: string; publishedAt?: string }> = [];
 
   $(config.listItem || '').each((_i, el) => {
@@ -283,7 +283,7 @@ function extractAllLinks(
   html: string,
   baseUrl: string
 ): Array<{ title: string; url: string; summary?: string; publishedAt?: string }> {
-  const $ = cheerio.load(html);
+  const $ = loadHtml(html);
   const items: Array<{ title: string; url: string; summary?: string; publishedAt?: string }> = [];
   const seen = new Set<string>();
 

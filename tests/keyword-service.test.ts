@@ -57,6 +57,18 @@ describe('关键词命中统计', () => {
     expect(XLSX.utils.sheet_to_json(workbook.Sheets['候选词-已采用'], { header: 1 })[1]).toEqual(['新品牌', 3, '标题一']);
   });
 
+  it('关键词 XLSX 可被 ExcelJS 读取（覆盖读写的兼容性）', async () => {
+    const bytes = keywordsToXlsx(
+      [{ category: '品牌', word: '奈雪' }],
+      [{ phrase: '新品牌', occurrences: 3, sampleTitles: ['标题一'], status: 'approved' }],
+    );
+    const workbook = new Workbook();
+    await workbook.xlsx.load(bytes as unknown as Parameters<Workbook['xlsx']['load']>[0]);
+
+    expect(workbook.worksheets.map((sheet) => sheet.name)).toEqual(['关键词', '候选词-已采用', '候选词-永久忽略', '候选词-待确认']);
+    expect(workbook.getWorksheet('关键词')?.getCell('B2').value).toBe('奈雪');
+  });
+
   it('关键词 XLSX 拒绝重复关键词和跨工作表候选词', async () => {
     const duplicateKeywords = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(

@@ -5,7 +5,7 @@
  * parser-html.ts 内联日期正则。现统一收敛。
  */
 
-import * as cheerio from 'cheerio';
+import { loadHtml } from './html';
 
 /**
  * 解析中文日期格式："2026年06月02日" / "2026年06月02日 11:02" → Date。
@@ -51,7 +51,7 @@ export function extractDateFromUrl(value: string): string | undefined {
  * 提取不到返回 undefined。
  */
 export function extractMetaPublishedAt(html: string): Date | undefined {
-  const $ = cheerio.load(html);
+  const $ = loadHtml(html);
 
   // --- Priority 1-4: Meta tags ---
   const metaSelectors = [

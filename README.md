@@ -205,7 +205,7 @@ AI 厂商支持 DeepSeek、Google Gemini 和 OpenRouter；仅在没有厂商配�
 
 ### ZAI 页面读取依赖
 
-正文抓取在 HTML 来源失败时会回退到 `z-ai-web-dev-sdk` 的 `page_reader`（见 `src/lib/zai-page-reader.ts`），该模块被 `detail-fetcher`、HTML/RSS 解析器共用，属于活跃运行路径，**不可当作未使用依赖删除**。websearch 解析器虽注册但当前数据源未启用。该包为 `0.0.x` 版本且来源授权需自行确认；若需移除，必须先替换 `page_reader` 回退实现并回归正文抓取用例。
+正文抓取在 HTML 来源失败时会回退到 `z-ai-web-dev-sdk` 的 `page_reader`（见 `src/lib/zai-page-reader.ts`），该模块被 `detail-fetcher`、HTML/RSS 解析器共用，属于活跃运行路径，**不可当作未使用依赖删除**。websearch 解析器虽注册但当前数据源未启用。该包为 `0.0.x` 版本且来源授权需自行确认；若需移除，必须先替换 `page_reader` 回退实现并回归正文抓取用例。HTML 解析封装 `src/lib/html.ts` 使用 `node-html-parser` 并启用 `parseNoneClosedTags`，对未闭合容器按闭合处理，避免畸形来源页正文变空；正文清洗、日期提取和列表解析仍走原有统一路径，不引入浏览器渲染兜底。
 
 ### AI 调用与运行统计
 

@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // ExcelJS 依赖 unzipper 的可选模块（如 @aws-sdk/client-s3），避免打包器解析未安装的可选依赖。
+  serverExternalPackages: ['exceljs'],
   // 远程开发浏览器通过服务器公网 IP 访问时，允许 Next.js 的 HMR 和字体资源。
   allowedDevOrigins: ['43.166.0.19'],
   turbopack: {
