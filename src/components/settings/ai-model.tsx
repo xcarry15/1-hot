@@ -84,8 +84,8 @@ function getModelHealthStatus(result: AiTestResult | undefined, testing: boolean
 }
 
 function getModelChipClass(result: AiTestResult | undefined, selected: boolean, testing: boolean): string {
-  const baseClass = 'border px-2 py-0.5 text-[11px] transition-colors'
-  const selectedClass = selected ? 'ring-2 ring-primary/40' : ''
+  const baseClass = 'rounded-md border px-2 py-1 text-[11px] transition-colors'
+  const selectedClass = selected ? 'ring-2 ring-blue-500/50' : ''
   if (testing) return `${baseClass} border-amber-300 bg-amber-50 text-amber-700 animate-pulse ${selectedClass}`
   if (!result) {
     return `${baseClass} border-border bg-muted/30 text-muted-foreground hover:bg-muted ${selectedClass}`
@@ -333,21 +333,21 @@ export default function AiModelTab({ settings, setSettings, providerConfigs, set
   }
 
   return (
-    <Card className="mt-2 py-0">
-      <CardContent className="space-y-3 p-3">
-        <div className="flex items-center gap-2 border-b pb-2">
+    <Card>
+      <CardContent className="space-y-4 p-4">
+        <div className="flex items-center gap-2 border-b border-border pb-3">
           <Cpu className="h-4 w-4 text-muted-foreground" />
           <span className="text-sm font-semibold">AI 模型配置</span>
         </div>
 
         {/* Provider selector */}
-        <div className="space-y-1">
+        <div className="space-y-1.5">
           <Label className="text-xs">模型厂商</Label>
           <Select value={settings.ai_provider} onValueChange={handleProviderChange}>
-            <SelectTrigger className="h-8 text-xs">
+            <SelectTrigger className="h-9 text-xs">
               <SelectValue placeholder="选择模型厂商" />
             </SelectTrigger>
-            <SelectContent className="rounded-none shadow-sm">
+            <SelectContent>
               {Object.values(AI_PROVIDERS).map((p) => (
                 <SelectItem key={p.id} value={p.id} className="text-xs">
                   {p.name}
@@ -359,7 +359,7 @@ export default function AiModelTab({ settings, setSettings, providerConfigs, set
         </div>
 
         {providerUnavailableReason && (
-          <p role="alert" className="border border-amber-300 bg-amber-50 px-2 py-2 text-xs text-amber-800">
+          <p role="alert" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
             {providerUnavailableReason}。
           </p>
         )}
@@ -368,13 +368,13 @@ export default function AiModelTab({ settings, setSettings, providerConfigs, set
           <>
             {/* API Key */}
             {currentProvider.needsApiKey && (
-              <div className="space-y-1">
+              <div className="space-y-1.5">
                 <Label className="text-xs">API Key <span className="text-muted-foreground">({currentProvider.name})</span></Label>
                 {sensitiveStatus !== 'ready' && (
-                  <div className="flex items-center justify-between gap-2 border border-amber-300 bg-amber-50 px-2 py-1.5 text-xs text-amber-800">
-                    <span>{sensitiveStatus === 'error' ? 'API Key 读取失败，已锁定编辑，避免覆盖已有密钥。' : '正在安全读取 API Key，暂不可编辑。'}</span>
+                  <div className="flex items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                    <span>{sensitiveStatus === 'error' ? '密钥读取失败，为保护已有配置已锁定编辑。' : '正在读取已保存的密钥…'}</span>
                     {sensitiveStatus === 'error' && (
-                      <Button type="button" size="sm" variant="outline" className="h-6 shrink-0 px-2 text-[11px]" onClick={onRetrySensitive}>
+                      <Button type="button" size="sm" variant="outline" className="h-7 shrink-0 px-2.5 text-xs" onClick={onRetrySensitive}>
                         重试
                       </Button>
                     )}
@@ -388,41 +388,39 @@ export default function AiModelTab({ settings, setSettings, providerConfigs, set
                       value={currentConfig.apiKey}
                       onChange={(e) => updateProviderConfig(currentProvider.id, 'apiKey', e.target.value)}
                       disabled={sensitiveStatus !== 'ready'}
-                      className="h-8 pr-9 font-mono text-xs"
+                      className="h-9 pr-9 font-mono text-xs"
                       placeholder={currentProvider.id === 'gemini' ? 'AIza...' : 'sk-...'}
                     />
                     <Button
                       type="button"
                       variant="ghost"
                       size="sm"
-                      className="absolute right-0 top-0 h-8 w-8 px-0"
+                      className="absolute right-1 top-1 h-7 w-7 px-0"
                       disabled={sensitiveStatus !== 'ready'}
                       onClick={() => setShowApiKey(!showApiKey)}
                     >
                       {showApiKey ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
                     </Button>
                 </div>
-                <p className="text-xs text-muted-foreground">
-                  留空表示保持原值不变。
-                </p>
+                <p className="text-xs text-muted-foreground">留空则保留已保存的密钥。</p>
               </div>
             )}
 
             {/* Base URL */}
             {currentProvider.needsApiKey && (
-              <div className="space-y-1">
-                <Label className="text-xs">API 地址（默认已填充，可覆盖）</Label>
+              <div className="space-y-1.5">
+                <Label className="text-xs">API 地址</Label>
                 <Input
                   value={currentConfig.baseUrl}
                   onChange={(e) => updateProviderConfig(currentProvider.id, 'baseUrl', e.target.value)}
-                  className="h-8 font-mono text-xs"
+                  className="h-9 font-mono text-xs"
                   placeholder="https://api.example.com/v1"
                 />
               </div>
             )}
 
             {/* Model name */}
-            <div className="space-y-1">
+            <div className="space-y-1.5">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Label className="text-xs">模型名称</Label>
@@ -434,7 +432,7 @@ export default function AiModelTab({ settings, setSettings, providerConfigs, set
                       title={openRouterModelUrl}
                       className="inline-flex items-center gap-1 text-xs text-primary underline-offset-4 hover:underline"
                     >
-                      查看模型可用率
+                      模型可用率
                       <ExternalLink className="h-3 w-3" aria-hidden="true" />
                     </a>
                   )}
@@ -444,7 +442,7 @@ export default function AiModelTab({ settings, setSettings, providerConfigs, set
                     type="button"
                     size="sm"
                     variant="outline"
-                    className="h-6 gap-1 px-2 text-[11px]"
+                    className="h-7 gap-1 px-2.5 text-xs"
                     disabled={!testingAllModels && (loadingOpenRouterModels || loadingDeepSeekModels || loadingGeminiModels || currentModelCandidates.length === 0)}
                     title="逐个检测；冷却结束后自动继续，测完一轮停止。使用已保存的 API Key。"
                     onClick={() => testingAllModels ? stopModelDetection() : void handleTestAllModels()}
@@ -457,7 +455,7 @@ export default function AiModelTab({ settings, setSettings, providerConfigs, set
               <Input
                 value={currentConfig.model}
                 onChange={(e) => updateProviderConfig(currentProvider.id, 'model', e.target.value)}
-                className="h-8 font-mono text-xs"
+                className="h-9 font-mono text-xs"
                 placeholder={currentProvider.defaultModel || '输入模型名称'}
               />
               {currentHealthProvider && (
@@ -467,7 +465,7 @@ export default function AiModelTab({ settings, setSettings, providerConfigs, set
                   {testingAllModels && cooldownSeconds > 0 ? ` · 冷却中，${cooldownSeconds} 秒后继续` : ''}
                   {!testingAllModels && lastCheckedAt > 0 ? ` · 最近检测 ${new Date(lastCheckedAt).toLocaleString()}` : ''}
                   {!testingAllModels && hasPendingDetection ? ' · 已暂停' : ''}
-                  {' · 绿：可用，红：失败，黄：限流，灰：未测；仅代表检测当时'}
+                  {' · 绿=可用 红=失败 黄=限流 灰=未测'}
                 </p>
               )}
               {currentModelCandidates.length > 0 && (
@@ -493,7 +491,7 @@ export default function AiModelTab({ settings, setSettings, providerConfigs, set
                     <button
                       type="button"
                       onClick={() => setModelsExpanded((value) => !value)}
-                      className="border border-dashed px-1.5 py-0.5 text-[10px] text-muted-foreground hover:text-foreground"
+                      className="rounded-md border border-dashed border-border px-2 py-1 text-[11px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                     >
                       {modelsExpanded ? '收起' : `展开其余 ${currentModelCandidates.length - 12} 个`}
                     </button>
@@ -503,48 +501,48 @@ export default function AiModelTab({ settings, setSettings, providerConfigs, set
             </div>
 
             {/* AI Parameters */}
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-              <div className="space-y-1">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className="space-y-1.5">
                 <Label className="text-xs">Temperature <span className="text-muted-foreground">{currentProvider.id === 'gemini' ? '(由模型管理)' : '(0-2)'}</span></Label>
                 <Input
                   type="number"
                   value={currentProvider.id === 'gemini' ? '' : settings.ai_temperature}
                   disabled={currentProvider.id === 'gemini'}
                   onChange={(e) => updateSetting('ai_temperature', e.target.value)}
-                  className="h-8 text-xs"
+                  className="h-9 text-xs"
                   min="0"
                   max="2"
                   step="0.1"
                   placeholder={currentProvider.id === 'gemini' ? '模型默认' : '0.2'}
                 />
               </div>
-              <div className="space-y-1">
+              <div className="space-y-1.5">
                 <Label className="text-xs">Max Tokens <span className="text-muted-foreground">(1-65536)</span></Label>
                 <Input
                   type="number"
                   value={settings.ai_max_tokens}
                   onChange={(e) => updateSetting('ai_max_tokens', e.target.value)}
-                  className="h-8 text-xs"
+                  className="h-9 text-xs"
                   min="1"
                   max="65536"
                   step="256"
                   placeholder="2048"
                 />
               </div>
-              <div className="space-y-1">
+              <div className="space-y-1.5">
                 <Label className="text-xs">AI 并发数 <span className="text-muted-foreground">(1-10)</span></Label>
                 <Input
                   type="number"
                   value={settings.ai_concurrency}
                   onChange={(e) => updateSetting('ai_concurrency', e.target.value)}
-                  className="h-8 text-xs"
+                  className="h-9 text-xs"
                   min="1"
                   max="10"
                   step="1"
                   placeholder="1"
                 />
                 <p className="text-[11px] text-muted-foreground">
-                  OpenRouter 免费请求约间隔 3 秒，Gemini 约间隔 12 秒，均强制串行；实际额度以厂商账户为准。
+                  OpenRouter 免费请求约间隔 3 秒，Gemini 约 12 秒，均串行执行；额度以厂商账户为准。
                 </p>
               </div>
             </div>
@@ -554,7 +552,7 @@ export default function AiModelTab({ settings, setSettings, providerConfigs, set
               <Button
                 size="sm"
                 variant="outline"
-                className="h-7 gap-1.5 px-2.5 text-xs"
+                className="h-8 gap-1.5 px-3 text-xs"
                 // 不因本地 apiKey 空而禁用：reveal 未回显(401)时本地虽空，但 test-ai
                 // 会从 DB 读真实 key；强制禁用会让无 token 用户连测试都点不动，卡死在
                 // 「留空=保留」的循环里。本地有无 key 都允许点，交给服务端兜底。
@@ -587,7 +585,7 @@ export default function AiModelTab({ settings, setSettings, providerConfigs, set
                   type="button"
                   variant="ghost"
                   size="sm"
-                  className="h-6 gap-1 px-1.5 text-[11px]"
+                  className="h-7 gap-1 px-2 text-xs"
                   disabled={loadingOpenRouterModels}
                   onClick={handleRefreshOpenRouterModels}
                 >
@@ -595,8 +593,8 @@ export default function AiModelTab({ settings, setSettings, providerConfigs, set
                   {loadingOpenRouterModels ? '读取中' : '刷新免费模型'}
                 </Button>
                 <p className="text-[11px] text-muted-foreground">
-                  列表来自 OpenRouter Models API；默认 <code className="rounded bg-muted px-1">openrouter/free</code> 自动选免费模型（有速率限制）。
-                  <a href="https://openrouter.ai/keys" target="_blank" rel="noopener noreferrer" className="ml-1 text-primary underline">申请 API Key</a>
+                  默认 <code className="rounded bg-muted px-1">openrouter/free</code> 自动选免费模型（有速率限制）。
+                  <a href="https://openrouter.ai/keys" target="_blank" rel="noopener noreferrer" className="ml-1 text-blue-700 underline-offset-2 hover:underline">申请 API Key</a>
                 </p>
               </div>
             )}
@@ -607,14 +605,14 @@ export default function AiModelTab({ settings, setSettings, providerConfigs, set
                   type="button"
                   variant="ghost"
                   size="sm"
-                  className="h-6 gap-1 px-1.5 text-[11px]"
+                  className="h-7 gap-1 px-2 text-xs"
                   disabled={loadingDeepSeekModels}
                   onClick={handleRefreshDeepSeekModels}
                 >
                   <RefreshCw className={`h-3 w-3 ${loadingDeepSeekModels ? 'animate-spin' : ''}`} />
                   {loadingDeepSeekModels ? '读取中' : '刷新模型列表'}
                 </Button>
-                <p className="text-[11px] text-muted-foreground">进入此页时自动同步官方目录；需先保存 API Key</p>
+                <p className="text-xs text-muted-foreground">进入本页时自动同步官方目录，需先保存密钥。</p>
               </div>
             )}
 
@@ -625,27 +623,27 @@ export default function AiModelTab({ settings, setSettings, providerConfigs, set
                     type="button"
                     variant="ghost"
                     size="sm"
-                    className="h-6 gap-1 px-1.5 text-[11px]"
+                    className="h-7 gap-1 px-2 text-xs"
                     disabled={loadingGeminiModels}
                     onClick={() => void loadGeminiModels(true)}
                   >
                     <RefreshCw className={`h-3 w-3 ${loadingGeminiModels ? 'animate-spin' : ''}`} />
                     {loadingGeminiModels ? '读取中' : '刷新模型列表'}
                   </Button>
-                  <p className="text-[11px] text-muted-foreground">保存 Key 后可同步官方文本模型目录；进入此配置时自动刷新</p>
+                  <p className="text-xs text-muted-foreground">保存密钥后可同步官方模型目录。</p>
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  默认地址和模型已填好，填写 API Key 后可先测试连接，再保存。免费额度、计费与可用地区以 Google 项目为准。
-                  <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" className="ml-1 text-primary underline">申请 API Key</a>
+                  默认地址和模型已填好，填好密钥后可先测试再保存。免费额度、计费与可用地区以 Google 项目为准。
+                  <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" className="ml-1 text-blue-700 underline-offset-2 hover:underline">申请 API Key</a>
                 </p>
               </div>
             )}
 
             {currentProvider.id === 'siliconflow' && (
               <p className="text-xs text-muted-foreground">
-                填写硅基流动 API Key 和模型名称；候选模型价格及可用性会变化，请在调用前核对官方价格，其他模型可能收费。
-                <a href="https://siliconflow.cn/pricing" target="_blank" rel="noopener noreferrer" className="ml-1 text-primary underline">查看模型价格</a>
-                <a href="https://cloud.siliconflow.cn/account/ak" target="_blank" rel="noopener noreferrer" className="ml-1 text-primary underline">申请 API Key</a>
+                模型价格和可用性会变化，调用前请核对官方价格，其他模型可能收费。
+                <a href="https://siliconflow.cn/pricing" target="_blank" rel="noopener noreferrer" className="ml-1 text-blue-700 underline-offset-2 hover:underline">查看价格</a>
+                <a href="https://cloud.siliconflow.cn/account/ak" target="_blank" rel="noopener noreferrer" className="ml-1 text-blue-700 underline-offset-2 hover:underline">申请 API Key</a>
               </p>
             )}
             {aiTestResult && !aiTestResult.success && aiTestResult.error?.includes('调用次数已用完') && (

@@ -30,7 +30,7 @@ export const ArticleWorkspaceSupportPanels = memo(function ArticleWorkspaceSuppo
         <button
           type="button"
           aria-expanded={showFullContent}
-          className="flex w-full items-center justify-between px-3 py-2 text-left text-xs font-medium focus-visible:outline-2 focus-visible:outline-offset-[-2px]"
+          className="flex w-full items-center justify-between px-4 py-3 text-left text-[13px] font-semibold transition-colors hover:bg-muted/30 focus-visible:outline-2 focus-visible:outline-offset-[-2px]"
           onClick={onToggleFullContent}
         >
           <span className="flex items-center gap-1.5">
@@ -43,7 +43,7 @@ export const ArticleWorkspaceSupportPanels = memo(function ArticleWorkspaceSuppo
           />
         </button>
         {showFullContent && (
-          <div className="max-h-[42dvh] overflow-y-auto border-t border-border/60 px-3 py-2 text-[13px] leading-5 break-words whitespace-pre-line text-pretty sm:max-h-[120px] sm:text-xs">
+          <div className="max-h-[42dvh] overflow-y-auto border-t border-border px-4 py-3 text-[13px] leading-6 break-words whitespace-pre-line text-pretty sm:max-h-[140px] sm:text-xs">
             {cleanContentText.slice(0, 12000) || '正文尚未准备好'}
           </div>
         )}
@@ -59,7 +59,7 @@ export const ArticleWorkspaceSupportPanels = memo(function ArticleWorkspaceSuppo
             {detail.pushLogs.map((log) => <PushLogRow key={log.id} detailId={detail.id} log={log} />)}
           </div>
         ) : (
-          <p className="px-3 py-3 text-xs text-muted-foreground">暂无推送记录</p>
+          <p className="px-4 py-4 text-xs text-muted-foreground">暂无推送记录</p>
         )}
       </section>
     </>
@@ -80,7 +80,7 @@ function PushLogRow({
       : 'text-amber-700';
 
   return (
-    <div className="grid gap-1 px-3 py-2 text-xs sm:grid-cols-[92px_minmax(0,1fr)_68px_116px] sm:items-center sm:gap-2">
+    <div className="grid gap-1 px-4 py-2.5 text-xs sm:grid-cols-[92px_minmax(0,1fr)_68px_116px] sm:items-center sm:gap-2">
       <span className={`font-medium ${statusClass}`}>
         {pushStatusLabel(log.status)}{log.retryCount > 0 ? ` · 重试 ${log.retryCount}` : ''}
       </span>

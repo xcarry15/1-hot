@@ -5,8 +5,8 @@ import type { FormEvent } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { ShieldCheck } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 
 export default function AdminLoginPage() {
   return (
@@ -31,7 +31,7 @@ function AdminLoginContent() {
     event.preventDefault()
     const value = token.trim()
     if (!value) {
-      setError('请输入 API Token')
+      setError('请输入访问令牌')
       return
     }
     setSubmitting(true)
@@ -44,42 +44,60 @@ function AdminLoginContent() {
         body: JSON.stringify({ token: value }),
       })
       const body = await response.json().catch(() => null) as { error?: string } | null
-      if (!response.ok) throw new Error(body?.error || '后台授权失败')
+      if (!response.ok) throw new Error(body?.error || '验证失败，请重试')
       router.replace(nextPath)
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : '后台授权失败')
+      setError(cause instanceof Error ? cause.message : '验证失败，请重试')
     } finally {
       setSubmitting(false)
     }
   }
 
   return (
-    <div className="min-h-[100dvh] flex items-center justify-center bg-muted/20 p-4">
-      <Card className="w-full max-w-md">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base">
-            <ShieldCheck className="h-4 w-4" /> 后台访问验证
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={handleSubmit} className="space-y-3">
-            <p className="text-sm leading-relaxed text-muted-foreground">请输入服务端配置的 API Token。验证后使用 HttpOnly Cookie 访问后台。</p>
-            {searchParams.get('error') === 'config' && <p className="text-sm text-destructive">服务端尚未配置 API_TOKEN。</p>}
-            {error && <p className="text-sm text-destructive">{error}</p>}
-            <Input
-              type="password"
-              value={token}
-              onChange={(event) => setToken(event.target.value)}
-              placeholder="API Token"
-              autoComplete="current-password"
-              disabled={submitting}
-            />
-            <Button type="submit" className="w-full" disabled={submitting}>
+    <div className="flex min-h-[100dvh] flex-col items-center justify-center bg-background px-4 py-10">
+      <main className="w-full max-w-[380px]">
+        <div className="mb-6 flex flex-col items-center text-center">
+          <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl border border-border bg-card shadow-sm">
+            <ShieldCheck className="h-5 w-5 text-foreground" aria-hidden="true" />
+          </div>
+          <h1 className="text-lg font-semibold tracking-tight">管理后台</h1>
+          <p className="mt-1 text-sm text-muted-foreground">输入访问令牌继续</p>
+        </div>
+
+        <div className="rounded-xl border border-border bg-card p-6 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
+          <form onSubmit={handleSubmit} className="space-y-4">
+            {searchParams.get('error') === 'config' && (
+              <p role="alert" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                后台访问尚未开启，请联系管理员。
+              </p>
+            )}
+            {error && (
+              <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                {error}
+              </p>
+            )}
+            <div className="space-y-1.5">
+              <Label htmlFor="admin-token" className="text-xs">访问令牌</Label>
+              <Input
+                id="admin-token"
+                type="password"
+                value={token}
+                onChange={(event) => setToken(event.target.value)}
+                placeholder="API Token"
+                autoComplete="current-password"
+                disabled={submitting}
+                autoFocus
+                className="h-10"
+              />
+            </div>
+            <Button type="submit" className="h-10 w-full" disabled={submitting}>
               {submitting ? '验证中…' : '进入后台'}
             </Button>
           </form>
-        </CardContent>
-      </Card>
+        </div>
+
+        <p className="mt-4 text-center text-xs text-muted-foreground">仅限授权人员使用</p>
+      </main>
     </div>
   )
 }

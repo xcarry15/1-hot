@@ -287,3 +287,261 @@
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }
 }
+
+/* ==========================================================================
+   Admin workspace theme
+   统一管理后台的间距、字体、层级、表格、弹层与动效；仅作用于 body.admin。
+   ========================================================================== */
+body.admin {
+  --background: #f5f6f8;
+  --foreground: #1b2430;
+  --card: #ffffff;
+  --card-foreground: #1b2430;
+  --popover: #ffffff;
+  --popover-foreground: #1b2430;
+  --primary: #1f2937;
+  --primary-foreground: #ffffff;
+  --secondary: #f2f4f7;
+  --secondary-foreground: #1b2430;
+  --muted: #f1f3f6;
+  --muted-foreground: #667085;
+  --accent: #eef2f7;
+  --accent-foreground: #1b2430;
+  --destructive: #d14343;
+  --destructive-foreground: #ffffff;
+  --border: #e2e6ec;
+  --input: #d9dee6;
+  --ring: #2563eb;
+  --sidebar: #ffffff;
+  --sidebar-foreground: #1b2430;
+  --sidebar-primary: #1f2937;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #f1f3f6;
+  --sidebar-accent-foreground: #1b2430;
+  --sidebar-border: #e2e6ec;
+  --sidebar-ring: #2563eb;
+  --radius: 0.5rem;
+  --admin-border: #e2e6ec;
+  --admin-border-strong: #cfd6e0;
+  --admin-surface: #ffffff;
+  --admin-surface-soft: #f8f9fb;
+  --admin-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+  --admin-shadow-pop: 0 12px 32px rgba(16, 24, 40, 0.14), 0 2px 6px rgba(16, 24, 40, 0.06);
+  font-size: 13px;
+  background: #ffffff;
+  color: var(--foreground);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+body.admin ::selection {
+  background: rgba(37, 99, 235, 0.16);
+}
+
+body.admin ::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+body.admin ::-webkit-scrollbar-thumb {
+  background: #cdd5df;
+  border: 2px solid transparent;
+  background-clip: content-box;
+  border-radius: 999px;
+}
+body.admin ::-webkit-scrollbar-thumb:hover {
+  background: #aab5c3;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+body.admin ::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* 阅读更轻松：管理后台不再使用 10px 装饰小字。 */
+body.admin [class~="text-[10px]"] {
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+body.admin .rounded-none {
+  border-radius: 4px;
+}
+
+body.admin [data-slot="button"] {
+  border-radius: 6px;
+  box-shadow: none;
+  font-weight: 500;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, opacity 140ms ease, box-shadow 140ms ease;
+}
+body.admin [data-slot="button"]:not(.h-5):not(.h-6) {
+  min-height: 28px;
+}
+body.admin [data-slot="button"].h-6 {
+  height: 1.75rem;
+}
+body.admin [data-slot="button"].bg-background {
+  color: var(--foreground);
+}
+body.admin [data-slot="button"].bg-background:hover {
+  background: var(--muted);
+}
+body.admin [data-slot="button"]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+body.admin [data-slot="input"],
+body.admin [data-slot="textarea"],
+body.admin [data-slot="select-trigger"] {
+  border-radius: 6px;
+  border-color: var(--input);
+  background: #fff;
+  box-shadow: none;
+  color: var(--foreground);
+}
+body.admin [data-slot="input"]:hover,
+body.admin [data-slot="textarea"]:hover,
+body.admin [data-slot="select-trigger"]:hover {
+  border-color: #b9c3d0;
+}
+body.admin [data-slot="input"]:focus-visible,
+body.admin [data-slot="textarea"]:focus-visible,
+body.admin [data-slot="select-trigger"]:focus-visible {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+body.admin [data-slot="input"]::placeholder,
+body.admin [data-slot="textarea"]::placeholder {
+  color: #98a2b3;
+}
+body.admin [data-slot="label"] {
+  color: #344054;
+  font-weight: 500;
+}
+
+body.admin [data-slot="card"] {
+  gap: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+  border-radius: 10px;
+  border-color: var(--admin-border);
+  background: var(--admin-surface);
+  box-shadow: var(--admin-shadow);
+}
+body.admin [data-slot="card-header"] {
+  padding: 10px 12px;
+}
+body.admin [data-slot="card-content"] {
+  padding: 12px;
+}
+
+body.admin [data-slot="select-content"] {
+  border-radius: 8px;
+  border-color: var(--admin-border);
+  box-shadow: var(--admin-shadow-pop);
+}
+body.admin [data-slot="select-item"] {
+  border-radius: 4px;
+  font-size: 12px;
+}
+
+body.admin [data-slot="badge"] {
+  border-radius: 4px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+body.admin table {
+  font-variant-numeric: tabular-nums;
+}
+body.admin table thead tr {
+  background: #f8f9fb;
+}
+body.admin table th {
+  color: #667085;
+  font-weight: 600;
+}
+body.admin table tbody tr {
+  transition: background-color 120ms ease;
+}
+body.admin table tbody tr:hover {
+  background: #f8fafc;
+}
+
+/* 弹层：更轻的遮罩、更柔和的阴影和一致的进出节奏。 */
+body.admin [data-slot="dialog-overlay"],
+body.admin [data-slot="sheet-overlay"],
+body.admin [data-slot="alert-dialog-overlay"] {
+  background: rgba(15, 23, 42, 0.38);
+  backdrop-filter: blur(2px);
+}
+body.admin [data-slot="dialog-content"],
+body.admin [data-slot="alert-dialog-content"] {
+  border-radius: 12px;
+  border-color: var(--admin-border);
+  background: #fff;
+  box-shadow: var(--admin-shadow-pop);
+  padding: 20px;
+  animation-duration: 180ms;
+}
+body.admin [data-slot="sheet-content"] {
+  background: #fff;
+  box-shadow: var(--admin-shadow-pop);
+  animation-duration: 220ms;
+  transition-duration: 200ms;
+}
+body.admin [data-slot="sheet-content"][data-side="right"] {
+  border-radius: 12px 0 0 12px;
+}
+body.admin [data-slot="dialog-close"],
+body.admin [data-slot="sheet-close"] {
+  border-radius: 6px;
+  opacity: 0.65;
+}
+body.admin [data-slot="dialog-close"]:hover,
+body.admin [data-slot="sheet-close"]:hover {
+  opacity: 1;
+  background: var(--muted);
+}
+
+body.admin [data-slot="switch"] {
+  box-shadow: none;
+}
+body.admin [data-slot="switch"][data-state="checked"] {
+  background: #1f2937;
+}
+body.admin [data-slot="switch"][data-state="unchecked"] {
+  background: #cfd6e0;
+}
+
+body.admin [data-slot="skeleton"] {
+  border-radius: 6px;
+  background: #e9edf2;
+}
+
+/* 统一工作台内联文字控件的焦点与 hover。 */
+body.admin button:focus-visible,
+body.admin a:focus-visible,
+body.admin [role="tab"]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+@media (max-width: 639px) {
+  body.admin [data-slot="sheet-content"] {
+    border-radius: 0;
+  }
+  body.admin [data-slot="dialog-content"],
+  body.admin [data-slot="alert-dialog-content"] {
+    padding: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.admin *,
+  body.admin *::before,
+  body.admin *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

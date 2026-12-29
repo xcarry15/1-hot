@@ -346,21 +346,21 @@ export default function ToolDirectoryManagement() {
   }
 
   return (
-    <div className="flex min-h-full flex-col gap-3 p-2 text-xs">
-      <div className="flex flex-wrap items-center gap-2 border-b pb-2">
+    <div className="flex min-h-full flex-col gap-4 p-4 text-xs">
+      <div className="flex flex-wrap items-center gap-2 border-b border-border pb-3">
         <div className="mr-auto">
-          <p className="font-medium">工具中心目录</p>
-          <p className="mt-0.5 text-[11px] text-muted-foreground">管理公开工具入口、分类和标签；备份恢复统一前往「运维 → 备份恢复」。</p>
+          <p className="text-sm font-semibold">工具中心</p>
+          <p className="mt-0.5 text-xs text-muted-foreground">管理公开工具入口、分类和标签。</p>
         </div>
-        <Button type="button" size="sm" variant="outline" className="h-7 gap-1 px-2 text-xs" onClick={openCategoryManagement}>
+        <Button type="button" size="sm" variant="outline" className="h-8 gap-1.5 px-2.5 text-xs" onClick={openCategoryManagement}>
           <FolderCog className="h-3.5 w-3.5" />
           分类维护
         </Button>
-        <Button type="button" size="sm" variant="outline" className="h-7 gap-1 px-2 text-xs" onClick={() => setShowArchived((value) => !value)}>
+        <Button type="button" size="sm" variant="outline" className="h-8 gap-1.5 px-2.5 text-xs" onClick={() => setShowArchived((value) => !value)}>
           {showArchived ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
           {showArchived ? '隐藏已下架' : '查看已下架'}
         </Button>
-        <Button type="button" size="sm" className="h-7 gap-1 px-2.5 text-xs" onClick={openCreate}>
+        <Button type="button" size="sm" className="h-8 gap-1.5 px-3 text-xs" onClick={openCreate}>
           <Plus className="h-3.5 w-3.5" />
           新增工具
         </Button>
@@ -374,23 +374,23 @@ export default function ToolDirectoryManagement() {
           if (category.hidden) return null;
           const activeCategoryTools = categoryTools.filter((tool) => !tool.archivedAt);
           return (
-            <section key={category.id} className="space-y-1.5">
-              <div className="flex items-center gap-2 border-b px-1 pb-1.5">
-                <h2 className="font-medium">{category.name}</h2>
-                <span className="text-[11px] text-muted-foreground">{activeCategoryTools.length} 项</span>
+            <section key={category.id} className="space-y-2">
+              <div className="flex items-center gap-2 border-b border-border px-1 pb-2">
+                <h2 className="text-[13px] font-semibold">{category.name}</h2>
+                <span className="text-[11px] tabular-nums text-muted-foreground">{activeCategoryTools.length} 项</span>
               </div>
               {categoryTools.length === 0 ? (
-                <p className="border border-dashed px-2 py-3 text-center text-[11px] text-muted-foreground">
-                  {hasAnyTool ? '该分类下仅有已下架工具，可点上方「查看已下架」显示' : '该分类暂无工具'}
+                <p className="rounded-lg border border-dashed border-border-strong bg-muted/20 px-3 py-4 text-center text-xs text-muted-foreground">
+                  {hasAnyTool ? '该分类下仅有已下架工具，可点「查看已下架」显示' : '该分类暂无工具'}
                 </p>
               ) : (
-              <div className="grid grid-cols-1 gap-1.5 lg:grid-cols-2">
+              <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
                 {categoryTools.map((tool) => {
                   const activeIndex = activeCategoryTools.findIndex((activeTool) => activeTool.id === tool.id);
                   return (
-                  <div key={tool.id} className={`flex min-w-0 flex-col border p-2.5 ${tool.archivedAt ? 'bg-muted/30 opacity-70' : 'bg-background'}`}>
+                  <div key={tool.id} className={`flex min-w-0 flex-col rounded-lg border p-3 transition-colors ${tool.archivedAt ? 'border-border bg-muted/30 opacity-70' : 'border-border bg-card hover:border-border-strong'}`}>
                     <div className="flex min-w-0 items-start gap-2">
-                      <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center text-muted-foreground">
+                      <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-muted/60 text-muted-foreground">
                         <PublicToolIcon name={tool.icon} />
                       </span>
                       <div className="min-w-0 flex-1">
@@ -410,34 +410,34 @@ export default function ToolDirectoryManagement() {
                             />
                           ))}
                           {tool.href && (
-                            <a href={tool.href} target="_blank" rel="noopener noreferrer" className="inline-flex min-w-0 flex-1 items-center gap-1 overflow-hidden text-[10px] text-muted-foreground hover:text-foreground" title={tool.href}>
+                            <a href={tool.href} target="_blank" rel="noopener noreferrer" className="inline-flex min-w-0 flex-1 items-center gap-1 overflow-hidden font-mono text-[11px] text-muted-foreground hover:text-foreground" title={tool.href}>
                               <ExternalLink className="h-3 w-3 shrink-0" />
                               <span className="truncate">{tool.href}</span>
                             </a>
                           )}
                         </div>
-                        <p className="mt-0.5 line-clamp-2 text-[11px] leading-4 text-muted-foreground">{tool.description}</p>
+                        <p className="mt-1 line-clamp-2 text-xs leading-5 text-muted-foreground">{tool.description}</p>
                       </div>
                       <div className="flex shrink-0 items-center gap-0.5">
                         {!tool.archivedAt && (
                           <>
-                            <Button type="button" size="sm" variant="ghost" className="h-6 w-6 p-0" disabled={busyId !== null || activeIndex === 0} onClick={() => void handleMove(tool, 'up')} title="上移">
+                            <Button type="button" size="sm" variant="ghost" className="h-8 w-8 p-0" disabled={busyId !== null || activeIndex === 0} onClick={() => void handleMove(tool, 'up')} title="上移">
                               {busyId === `${tool.id}:up` ? <Loader2 className="h-3 w-3 animate-spin" /> : <ArrowUp className="h-3 w-3" />}
                             </Button>
-                            <Button type="button" size="sm" variant="ghost" className="h-6 w-6 p-0" disabled={busyId !== null || activeIndex === activeCategoryTools.length - 1} onClick={() => void handleMove(tool, 'down')} title="下移">
+                            <Button type="button" size="sm" variant="ghost" className="h-8 w-8 p-0" disabled={busyId !== null || activeIndex === activeCategoryTools.length - 1} onClick={() => void handleMove(tool, 'down')} title="下移">
                               {busyId === `${tool.id}:down` ? <Loader2 className="h-3 w-3 animate-spin" /> : <ArrowDown className="h-3 w-3" />}
                             </Button>
                           </>
                         )}
-                        <Button type="button" size="sm" variant="ghost" className="h-6 w-6 p-0" disabled={busyId !== null} onClick={() => openEdit(tool)} title="编辑">
+                        <Button type="button" size="sm" variant="ghost" className="h-8 w-8 p-0" disabled={busyId !== null} onClick={() => openEdit(tool)} title="编辑">
                           <Pencil className="h-3 w-3" />
                         </Button>
                         {tool.archivedAt ? (
-                          <Button type="button" size="sm" variant="ghost" className="h-6 w-6 p-0" disabled={busyId !== null} onClick={() => void handleRestore(tool)} title="恢复">
+                          <Button type="button" size="sm" variant="ghost" className="h-8 w-8 p-0" disabled={busyId !== null} onClick={() => void handleRestore(tool)} title="恢复">
                             {busyId === tool.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <RotateCcw className="h-3 w-3" />}
                           </Button>
                         ) : (
-                          <Button type="button" size="sm" variant="ghost" className="h-6 w-6 p-0 text-destructive hover:text-destructive" disabled={busyId !== null} onClick={() => setArchiveTarget(tool)} title="下架">
+                          <Button type="button" size="sm" variant="ghost" className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive" disabled={busyId !== null} onClick={() => setArchiveTarget(tool)} title="下架">
                             <Archive className="h-3 w-3" />
                           </Button>
                         )}
@@ -454,39 +454,39 @@ export default function ToolDirectoryManagement() {
       </div>
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto rounded-none sm:max-w-2xl [&_[data-slot=dialog-close]]:rounded-none">
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle className="text-base">{editingId ? '编辑工具' : '新增工具'}</DialogTitle>
-            <DialogDescription className="text-xs">保存后会立即更新公开工具中心。</DialogDescription>
+            <DialogDescription className="text-xs">保存后立即更新公开工具中心。</DialogDescription>
           </DialogHeader>
-          <div className="space-y-3">
+          <div className="space-y-4">
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label htmlFor="tool-name" className="text-xs">名称 *</Label>
-                <Input id="tool-name" value={form.name} onChange={(event) => setFormValue('name', event.target.value)} className="h-8 rounded-none text-xs" placeholder="工具名称" />
+                <Input id="tool-name" value={form.name} onChange={(event) => setFormValue('name', event.target.value)} className="h-9 text-xs" placeholder="工具名称" />
               </div>
               <div className="space-y-1.5">
                 <Label className="text-xs">分类 *</Label>
                 <Select value={form.category} onValueChange={(value) => setFormValue('category', value as ToolFormState['category'])}>
-                  <SelectTrigger className="h-8 rounded-none text-xs"><SelectValue /></SelectTrigger>
-                  <SelectContent className="rounded-none shadow-sm">
-                    {categories.map((category) => <SelectItem key={category.id} value={category.id} className="rounded-none">{category.name}</SelectItem>)}
+                  <SelectTrigger className="h-9 text-xs"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {categories.map((category) => <SelectItem key={category.id} value={category.id} >{category.name}</SelectItem>)}
                   </SelectContent>
                 </Select>
               </div>
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="tool-description" className="text-xs">简介 *</Label>
-              <Textarea id="tool-description" value={form.description} onChange={(event) => setFormValue('description', event.target.value)} className="min-h-20 rounded-none text-xs" placeholder="简要说明工具用途" />
+              <Textarea id="tool-description" value={form.description} onChange={(event) => setFormValue('description', event.target.value)} className="min-h-24 text-xs" placeholder="简要说明工具用途" />
             </div>
             <div className="space-y-1.5">
               <Label className="text-xs">HTTPS 链接</Label>
-              <Input value={form.href} onChange={(event) => setFormValue('href', event.target.value)} className="h-8 rounded-none text-xs" placeholder="https://..." />
+              <Input value={form.href} onChange={(event) => setFormValue('href', event.target.value)} className="h-9 text-xs" placeholder="https://..." />
             </div>
             <div className="space-y-1.5">
               <div className="flex items-center gap-2">
                 <Label className="text-xs">标签</Label>
-                <span className="text-[10px] text-muted-foreground">状态单选，标签可多选</span>
+                <span className="text-[11px] text-muted-foreground">状态单选，标签可多选</span>
               </div>
               <div className="flex flex-wrap gap-1.5">
                 <div className="flex flex-wrap gap-1.5">
@@ -525,7 +525,7 @@ export default function ToolDirectoryManagement() {
               <Button
                 type="button"
                 variant="outline"
-                className="h-8 w-full justify-between rounded-none px-2 text-xs font-normal"
+                className="h-9 w-full justify-between px-2.5 text-xs font-normal"
                 aria-controls="tool-icon-picker"
                 aria-expanded={iconPickerOpen}
                 onClick={() => setIconPickerOpen((value) => !value)}
@@ -537,9 +537,9 @@ export default function ToolDirectoryManagement() {
                 {iconPickerOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
               </Button>
               {iconPickerOpen && (
-                <div id="tool-icon-picker" className="grid grid-cols-7 gap-1.5 border p-2 sm:grid-cols-10">
+                <div id="tool-icon-picker" className="grid grid-cols-7 gap-1.5 rounded-lg border border-border p-2 sm:grid-cols-10">
                   {TOOL_DIRECTORY_ICON_NAMES.map((icon) => (
-                    <Button key={icon} type="button" variant={form.icon === icon ? 'default' : 'outline'} className="h-8 w-full rounded-none p-0" title={icon} onClick={() => setFormValue('icon', icon)}>
+                    <Button key={icon} type="button" variant={form.icon === icon ? 'default' : 'outline'} className="h-9 w-full p-0" title={icon} onClick={() => setFormValue('icon', icon)}>
                       <PublicToolIcon name={icon} />
                     </Button>
                   ))}
@@ -548,8 +548,8 @@ export default function ToolDirectoryManagement() {
             </div>
           </div>
           <DialogFooter>
-            <Button type="button" variant="outline" size="sm" className="rounded-none" onClick={() => setDialogOpen(false)}>取消</Button>
-            <Button type="button" size="sm" className="rounded-none" disabled={saving} onClick={() => void handleSave()}>
+            <Button type="button" variant="outline" size="sm" onClick={() => setDialogOpen(false)}>取消</Button>
+            <Button type="button" size="sm" disabled={saving} onClick={() => void handleSave()}>
               {saving && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
               {saving ? '保存中...' : '保存'}
             </Button>
@@ -558,42 +558,42 @@ export default function ToolDirectoryManagement() {
       </Dialog>
 
       <Dialog open={categoryDialogOpen} onOpenChange={setCategoryDialogOpen}>
-        <DialogContent className="rounded-none sm:max-w-lg [&_[data-slot=dialog-close]]:rounded-none">
+        <DialogContent className="sm:max-w-lg">
           <DialogHeader className="gap-1.5">
             <div className="flex items-center justify-between gap-2">
               <DialogTitle className="text-base">分类维护</DialogTitle>
-              <Button type="button" size="sm" className="h-7 gap-1 px-2 text-xs" onClick={() => setCategoryCreateOpen(true)}>
+              <Button type="button" size="sm" className="h-8 gap-1.5 px-2.5 text-xs" onClick={() => setCategoryCreateOpen(true)}>
                 <Plus className="h-3.5 w-3.5" />
                 新增分类
               </Button>
             </div>
-            <DialogDescription className="text-xs">可修改公开页分类名称和展示顺序；分类 ID 保持不变，已有工具无需迁移。</DialogDescription>
+            <DialogDescription className="text-xs">可改名和调整顺序，改名只影响公开展示。</DialogDescription>
           </DialogHeader>
           <div className="space-y-2">
             {categories.map((category, index) => (
               <div key={category.id} className="flex items-center gap-1.5 border px-2 py-2">
                 <span className="w-5 shrink-0 text-center text-[11px] tabular-nums text-muted-foreground">{index + 1}</span>
-                {category.hidden && <Badge variant="outline" className="rounded-none px-1.5 text-[10px] text-muted-foreground">已隐藏</Badge>}
+                {category.hidden && <Badge variant="outline" className="px-1.5 text-[11px] text-muted-foreground">已隐藏</Badge>}
                 <Input
                   value={categoryDrafts[category.id] ?? category.name}
                   onChange={(event) => setCategoryDrafts((current) => ({ ...current, [category.id]: event.target.value }))}
-                  className="h-7 min-w-0 flex-1 rounded-none text-xs"
+                  className="h-8 min-w-0 flex-1 text-xs"
                   aria-label={`${category.name}分类名称`}
                 />
                 <Button
                   type="button"
                   size="sm"
                   variant="outline"
-                  className="h-7 px-2 text-xs"
+                  className="h-8 px-2.5 text-xs"
                   disabled={categoryBusyId !== null || (categoryDrafts[category.id] ?? category.name).trim() === category.name}
                   onClick={() => void handleCategorySave(category)}
                 >
                   {categoryBusyId === `${category.id}:save` ? <Loader2 className="h-3 w-3 animate-spin" /> : '保存'}
                 </Button>
-                <Button type="button" size="sm" variant="ghost" className="h-7 w-7 p-0" disabled={categoryBusyId !== null || index === 0} onClick={() => void handleCategoryMove(category, 'up')} title="上移分类">
+                <Button type="button" size="sm" variant="ghost" className="h-8 w-8 p-0" disabled={categoryBusyId !== null || index === 0} onClick={() => void handleCategoryMove(category, 'up')} title="上移分类">
                   {categoryBusyId === `${category.id}:up` ? <Loader2 className="h-3 w-3 animate-spin" /> : <ArrowUp className="h-3 w-3" />}
                 </Button>
-                <Button type="button" size="sm" variant="ghost" className="h-7 w-7 p-0" disabled={categoryBusyId !== null || index === categories.length - 1} onClick={() => void handleCategoryMove(category, 'down')} title="下移分类">
+                <Button type="button" size="sm" variant="ghost" className="h-8 w-8 p-0" disabled={categoryBusyId !== null || index === categories.length - 1} onClick={() => void handleCategoryMove(category, 'down')} title="下移分类">
                   {categoryBusyId === `${category.id}:down` ? <Loader2 className="h-3 w-3 animate-spin" /> : <ArrowDown className="h-3 w-3" />}
                 </Button>
                 <Switch
@@ -620,10 +620,10 @@ export default function ToolDirectoryManagement() {
       </Dialog>
 
       <Dialog open={categoryCreateOpen} onOpenChange={setCategoryCreateOpen}>
-        <DialogContent className="rounded-none sm:max-w-md [&_[data-slot=dialog-close]]:rounded-none">
+        <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="text-base">新增分类</DialogTitle>
-            <DialogDescription className="text-xs">英文标识用于排序与引用，创建后不可修改。</DialogDescription>
+            <DialogDescription className="text-xs">标识创建后不可修改。</DialogDescription>
           </DialogHeader>
           <div className="space-y-2">
             <div className="space-y-1.5">
@@ -631,24 +631,24 @@ export default function ToolDirectoryManagement() {
               <Input
                 value={categoryForm.id}
                 onChange={(event) => setCategoryForm((current) => ({ ...current, id: event.target.value }))}
-                className="h-8 rounded-none text-xs"
+                className="h-9 text-xs"
                 placeholder="如 store-opening"
               />
-              <p className="text-[10px] text-muted-foreground">仅小写字母、数字与连字符，以小写字母开头。</p>
+              <p className="text-[11px] text-muted-foreground">仅小写字母、数字和连字符，以小写字母开头。</p>
             </div>
             <div className="space-y-1.5">
               <Label className="text-xs">分类名称 *</Label>
               <Input
                 value={categoryForm.name}
                 onChange={(event) => setCategoryForm((current) => ({ ...current, name: event.target.value }))}
-                className="h-8 rounded-none text-xs"
+                className="h-9 text-xs"
                 placeholder="如 开店选址"
               />
             </div>
           </div>
           <DialogFooter>
-            <Button type="button" variant="outline" size="sm" className="rounded-none" onClick={() => setCategoryCreateOpen(false)}>取消</Button>
-            <Button type="button" size="sm" className="rounded-none" disabled={categorySaving} onClick={() => void handleCategoryCreate()}>
+            <Button type="button" variant="outline" size="sm" onClick={() => setCategoryCreateOpen(false)}>取消</Button>
+            <Button type="button" size="sm" disabled={categorySaving} onClick={() => void handleCategoryCreate()}>
               {categorySaving && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
               创建分类
             </Button>
@@ -657,16 +657,14 @@ export default function ToolDirectoryManagement() {
       </Dialog>
 
       <AlertDialog open={categoryDeleteTarget !== null} onOpenChange={(open) => { if (!open) setCategoryDeleteTarget(null); }}>
-        <AlertDialogContent className="rounded-none">
+        <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle className="text-base">确认删除分类</AlertDialogTitle>
-            <AlertDialogDescription className="text-sm">
-              仅空分类可删除；分类下有工具时会被阻止。
-            </AlertDialogDescription>
+            <AlertDialogDescription className="text-sm">只能删除空分类。</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel className="rounded-none text-xs">取消</AlertDialogCancel>
-            <AlertDialogAction className="rounded-none bg-destructive text-xs hover:bg-destructive/90" disabled={categoryBusyKey?.startsWith('delete:')} onClick={() => void handleCategoryDelete()}>
+            <AlertDialogCancel className="text-xs">取消</AlertDialogCancel>
+            <AlertDialogAction className="bg-destructive text-xs hover:bg-destructive/90" disabled={categoryBusyKey?.startsWith('delete:')} onClick={() => void handleCategoryDelete()}>
               {categoryBusyKey?.startsWith('delete:') ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : null}
               确认删除
             </AlertDialogAction>
@@ -675,14 +673,14 @@ export default function ToolDirectoryManagement() {
       </AlertDialog>
 
       <AlertDialog open={archiveTarget !== null} onOpenChange={(open) => { if (!open) setArchiveTarget(null); }}>
-        <AlertDialogContent className="rounded-none">
+        <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle className="text-base">确认下架工具</AlertDialogTitle>
-            <AlertDialogDescription className="text-sm">下架后工具会从公开工具中心隐藏，但可以在“已下架”列表中恢复。</AlertDialogDescription>
+            <AlertDialogDescription className="text-sm">下架后不再公开显示，可在「查看已下架」中恢复。</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel className="rounded-none text-xs">取消</AlertDialogCancel>
-            <AlertDialogAction className="rounded-none bg-destructive text-xs hover:bg-destructive/90" onClick={() => void handleArchive()}>确认下架</AlertDialogAction>
+            <AlertDialogCancel className="text-xs">取消</AlertDialogCancel>
+            <AlertDialogAction className="bg-destructive text-xs hover:bg-destructive/90" onClick={() => void handleArchive()}>确认下架</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

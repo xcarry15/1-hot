@@ -50,7 +50,7 @@ const STEP_STYLES: Record<StepStatus, { bg: string; text: string; icon: ReactNod
   },
 }
 
-const INDICATOR_CLASS = 'inline-flex h-5 shrink-0 items-center gap-0 whitespace-nowrap rounded-none px-0.5 text-[10px] font-medium leading-5 sm:gap-0.5 sm:px-1.5'
+const INDICATOR_CLASS = 'inline-flex h-5 shrink-0 items-center gap-0.5 whitespace-nowrap rounded px-1 text-[11px] font-medium leading-5 sm:px-1.5'
 const ACTIONABLE_STATUSES: readonly StepStatus[] = ['pending', 'failed', 'skipped', 'filtered', 'done']
 const STEP_ICON_CLASS = 'hidden shrink-0 items-center sm:inline-flex'
 
@@ -76,7 +76,7 @@ export function StepIndicator({
   const displayLabel = forceLabel && status !== 'running' ? forceLabel : label
   const isPushAction = label === '推送'
   const isPublicStatus = label === '公开'
-  const columnWidth = isPushAction || isPublicStatus ? 'w-[40px] sm:w-[62px]' : 'w-[34px] sm:w-[48px]'
+  const columnWidth = isPushAction || isPublicStatus ? 'w-[42px] sm:w-[58px]' : 'w-[38px] sm:w-[48px]'
   const isForcePush = isPushAction && !!forceLabel && isClickable
   const isUnfinishedUnavailable = !isClickable && !['done', 'failed', 'running'].includes(status)
   // 颜色优先表达状态：完成=绿、运行=蓝、失败=红、阻塞/强制=琥珀、待处理=灰。
@@ -93,7 +93,7 @@ export function StepIndicator({
       type="button"
       onClick={onClick}
       className={`${INDICATOR_CLASS} ${columnWidth} justify-center ${actionStateClass}
-        cursor-pointer hover:ring-1 hover:ring-primary/20 hover:brightness-95 active:scale-95 transition-[box-shadow,filter,transform] duration-150
+        cursor-pointer transition-[box-shadow,filter,transform] duration-150 hover:brightness-95 active:scale-95
         focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring
       `}
       title={title || `点击执行「${displayLabel}」`}
@@ -141,7 +141,7 @@ export function SkipBadge({ reason, skipCode }: { reason: string; skipCode?: str
   const isBusinessSkip = skipCode === 'ad' || skipCode === 'no_value' || (!skipCode && isBusinessSkipReason(reason))
   return (
     <span
-      className={`max-w-[120px] shrink-0 truncate px-1.5 py-0.5 text-xs font-medium text-white ${isBusinessSkip ? 'bg-slate-600' : 'bg-red-600'}`}
+      className={`max-w-[120px] shrink-0 truncate rounded px-1.5 py-0.5 text-[11px] font-medium ${isBusinessSkip ? 'bg-slate-100 text-slate-700' : 'bg-red-100 text-red-700'}`}
       title={reason}
     >
       {shortSkipLabel(reason, skipCode)}

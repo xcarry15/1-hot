@@ -89,8 +89,10 @@ export const EventCalibrationPanel = memo(function EventCalibrationPanel({
   if (!eventDetail && detail.eventId) {
     return <section className={WORKSPACE_SURFACE_CLASS}>
       <SectionHeader title="事件校准" meta={eventLoadError ? "加载失败" : "加载中"} />
-      <p className="text-xs text-muted-foreground">{eventLoadError ? "事件详情暂不可用，请重试。" : "正在加载事件详情…"}</p>
-      {eventLoadError && <Button size="sm" variant="outline" onClick={onRetryEvent}>重试</Button>}
+      <div className="flex items-center justify-between gap-3 px-4 py-4 text-xs text-muted-foreground">
+        <span>{eventLoadError ? "事件详情暂不可用。" : "正在加载事件详情…"}</span>
+        {eventLoadError && <Button size="sm" variant="outline" className="h-7 px-2.5 text-xs" onClick={onRetryEvent}>重试</Button>}
+      </div>
     </section>;
   }
   if (!eventDetail) {
@@ -98,9 +100,9 @@ export const EventCalibrationPanel = memo(function EventCalibrationPanel({
     return (
       <section className={WORKSPACE_SURFACE_CLASS}>
         <SectionHeader title="事件校准" meta="尚未归入 Event" />
-        <div className="space-y-1.5 border-l-2 border-sky-400 bg-sky-50 px-3 py-2.5">
+        <div className="m-4 space-y-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-3">
           <p className="text-xs leading-5 text-sky-950">
-            当前文章尚未归入事件。完成正文和 AI 分析后，系统会按分析结果自动建立独立 Event。
+            尚未归入事件。完成正文和 AI 分析后，会自动建立独立事件。
           </p>
           <Button
             size="sm"
@@ -130,8 +132,8 @@ export const EventCalibrationPanel = memo(function EventCalibrationPanel({
   return (
     <section className={WORKSPACE_SURFACE_CLASS}>
       <SectionHeader title="事件校准" meta={`${eventDetail.articleCount} 篇 · ${eventSourceCount} 个来源`} />
-      <div className="space-y-3 px-3 py-2">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[11px]">
+      <div className="space-y-4 px-4 py-3">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5 text-xs">
           <StatusPill tone={eventDetail.status === 'active' ? 'success' : 'neutral'}>
             事件：{eventStatusLabel(eventDetail.status)}
           </StatusPill>
@@ -147,11 +149,11 @@ export const EventCalibrationPanel = memo(function EventCalibrationPanel({
         </div>
 
         {detail.clusterStatus === 'needs_review' && (
-          <div className="grid gap-1.5 border-l-2 border-amber-400 bg-amber-50 px-2.5 py-2">
-            <p className="text-xs font-medium text-amber-950">
-              当前聚类存在歧义。完成复核前，本篇不能成为代表、公开或推送；普通移动/拆分/合并不会自动解除待复核。
+          <div className="grid gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-3">
+            <p className="text-xs font-medium leading-5 text-amber-950">
+              完成复核前，本篇不能成为代表、公开或推送；普通移动、拆分或合并不会解除待复核。
             </p>
-            <div className="flex flex-wrap items-center gap-1">
+            <div className="flex flex-wrap items-center gap-1.5">
               <Button
                 size="sm"
                 className={WORKSPACE_BUTTON_CLASS}
@@ -180,9 +182,7 @@ export const EventCalibrationPanel = memo(function EventCalibrationPanel({
                   );
                 })}
             </div>
-            <p className="text-[11px] leading-4 text-amber-900">
-              也可先用下方事件搜索查找目标事件，再点击“归入：目标事件”显式确认。
-            </p>
+            <p className="text-[11px] leading-4 text-amber-900">也可在下方搜索目标事件后确认归入。</p>
           </div>
         )}
 
@@ -202,7 +202,7 @@ export const EventCalibrationPanel = memo(function EventCalibrationPanel({
                   <Split className="h-3 w-3" />移出所选 {selectedSplitIds.size} 篇
                 </Button>
               )}
-              <span className="inline-flex flex-wrap items-center gap-x-1 whitespace-nowrap text-[11px] text-muted-foreground">
+              <span className="inline-flex flex-wrap items-center gap-x-1 text-[11px] text-muted-foreground">
                 <span>本篇归类</span>
                 <strong className="text-foreground">
                   {currentArticleClassificationAudit ? clusterAuditDecisionSourceLabel(currentArticleClassificationAudit.decisionSource) : '暂无记录'}
@@ -221,20 +221,20 @@ export const EventCalibrationPanel = memo(function EventCalibrationPanel({
         </EventCalibrationGroup>
 
         <EventCalibrationGroup title="候选关联" count={recommendedEventModels.length}>
-          {recommendedEventModels.length > 0 ? <EventArticleList rows={recommendedEventModels} /> : <EmptyEventTab>系统当前没有保留可操作的关联候选。</EmptyEventTab>}
+          {recommendedEventModels.length > 0 ? <EventArticleList rows={recommendedEventModels} /> : <EmptyEventTab>暂无关联候选。</EmptyEventTab>}
         </EventCalibrationGroup>
 
         <EventCalibrationGroup title="同品牌" count={brandCandidateModels.length}>
-          {brandCandidateModels.length > 0 ? <EventArticleList rows={brandCandidateModels} /> : <EmptyEventTab>近 30 天没有找到属于其他事件的同品牌文章。</EmptyEventTab>}
+          {brandCandidateModels.length > 0 ? <EventArticleList rows={brandCandidateModels} /> : <EmptyEventTab>近 30 天没有其他事件的同品牌文章。</EmptyEventTab>}
         </EventCalibrationGroup>
 
-        <section className="min-w-0 pb-3 pt-3">
+        <section className="min-w-0 rounded-lg border border-border bg-muted/15 p-3">
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-            <h3 className="text-xs font-semibold">更改所属事件</h3>
-            <span className="text-[11px] text-muted-foreground">移动本篇，或将当前整个事件并入目标事件</span>
+            <h3 className="text-[13px] font-semibold">更改所属事件</h3>
+            <span className="text-[11px] text-muted-foreground">移动本篇，或把整个事件并入目标事件</span>
           </div>
 
-          <div className="mt-1 flex min-w-0 gap-1">
+          <div className="mt-2 flex min-w-0 gap-1.5">
             <Input
               value={eventSearch}
               onChange={(event) => onEventSearchChange(event.target.value)}
@@ -248,7 +248,7 @@ export const EventCalibrationPanel = memo(function EventCalibrationPanel({
             </Button>
           </div>
 
-          <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[11px]">
+          <div className="mt-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[11px]">
             <span className="shrink-0 text-muted-foreground">本事件关键词：</span>
             {eventBrands.length > 0 && (
               <>
@@ -286,7 +286,7 @@ export const EventCalibrationPanel = memo(function EventCalibrationPanel({
           </div>
 
           {eventOptions.length > 0 ? (
-            <div className="mt-1 max-h-56 overflow-y-auto">
+            <div className="mt-2 max-h-56 space-y-1.5 overflow-y-auto">
               {eventOptions.map((event) => (
                 <EventSearchResult
                   key={event.id}
@@ -299,17 +299,17 @@ export const EventCalibrationPanel = memo(function EventCalibrationPanel({
               ))}
             </div>
           ) : (
-            <p className="mt-1 bg-muted/20 px-2 py-1.5 text-xs text-muted-foreground">
+            <p className="mt-2 rounded-lg border border-dashed border-border bg-card px-3 py-2.5 text-xs text-muted-foreground">
               {eventSearch.trim() ? '未找到匹配事件。' : '输入关键词后搜索目标事件。'}
             </p>
           )}
 
           {mergeTargetId && (
-            <div className="mt-1 flex flex-col gap-1.5 border-l-2 border-sky-400 bg-sky-50 px-2 py-1.5 text-xs sm:flex-row sm:items-center">
+            <div className="mt-2 flex flex-col gap-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2.5 text-xs sm:flex-row sm:items-center">
               <span className="min-w-0 flex-1 break-words">
                 整体并入：{eventOptions.find((event) => event.id === mergeTargetId)?.representativeArticle?.title || mergeTargetId}
               </span>
-              <div className="flex gap-1">
+              <div className="flex gap-1.5">
                 <Button
                   size="sm"
                   variant="ghost"
@@ -335,10 +335,8 @@ export const EventCalibrationPanel = memo(function EventCalibrationPanel({
 
         <section className={WORKSPACE_SECTION_CLASS}>
           <div className="flex min-h-7 items-center justify-between gap-2">
-            <h3 className="text-xs font-semibold">操作记录</h3>
-            <span className="text-[11px] text-muted-foreground">
-              最近 {Math.min(currentEventAudits.length, 8)} / {currentEventAudits.length} 条
-            </span>
+            <h3 className="text-[13px] font-semibold">操作记录</h3>
+            <span className="text-[11px] text-muted-foreground">最近 {Math.min(currentEventAudits.length, 8)} / {currentEventAudits.length} 条</span>
           </div>
           <div className="max-h-[320px] overflow-y-auto divide-y divide-border/60">
             {currentEventAudits.slice(0, 8).map((audit) => {
@@ -373,8 +371,8 @@ function EventAuditRow({
   const evidenceLabels = clusterAuditEvidenceLabels(audit);
 
   return (
-    <article className="grid min-w-0 grid-cols-[3px_minmax(0,1fr)] gap-2 py-2 text-xs">
-      <span className={audit.actor === 'admin' ? 'bg-sky-400' : 'bg-slate-300'} aria-hidden="true" />
+    <article className="grid min-w-0 grid-cols-[3px_minmax(0,1fr)] gap-2.5 py-2.5 text-xs">
+      <span className={`rounded-full ${audit.actor === 'admin' ? 'bg-sky-400' : 'bg-slate-300'}`} aria-hidden="true" />
       <div className="min-w-0">
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted-foreground">
           <span className="bg-muted px-1 py-0.5 font-medium text-foreground">{clusterAuditActionLabel(audit.action)}</span>
@@ -423,7 +421,7 @@ function EventSearchResult({
   onSelectMergeTarget: (eventId: string) => void;
 }) {
   return (
-    <div className={`grid min-w-0 gap-1 py-1.5 text-xs sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center ${selected ? 'bg-sky-50 px-1.5' : ''}`}>
+    <div className={`grid min-w-0 gap-2 rounded-lg border px-3 py-2.5 text-xs transition-colors sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center ${selected ? 'border-sky-300 bg-sky-50' : 'border-border bg-card hover:border-border-strong'}`}>
       <div className="min-w-0">
         <div className="flex min-w-0 items-start gap-1">
           {event.representativeArticle && <ScoreBadge score={event.representativeArticle.score} variant="compact-square" />}
@@ -434,7 +432,7 @@ function EventSearchResult({
             事件键：{event.representativeArticle.eventKey}
           </p>
         )}
-        <div className="mt-0.5 flex flex-wrap gap-x-2 gap-y-0.5 text-[11px] text-muted-foreground">
+        <div className="mt-1 flex flex-wrap gap-x-2 gap-y-0.5 text-[11px] text-muted-foreground">
           <span>{event.articleCount} 篇</span>
           <span>{event.representativeArticle?.source.name || '未知来源'}</span>
           <span>{event.publicStatus === 'published' ? '已公开' : '未公开'}</span>
@@ -442,7 +440,7 @@ function EventSearchResult({
           <span>{fullTimeLabel(event.lastSeenAt)}</span>
         </div>
       </div>
-      <div className="flex min-w-0 gap-1 sm:justify-end">
+      <div className="flex min-w-0 flex-wrap gap-1.5 sm:justify-end">
         <Button
           size="sm"
           variant="outline"

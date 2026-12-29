@@ -69,10 +69,10 @@ export function ArticleComparisonDialog({
 
   return (
     <Dialog open onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[88dvh] max-w-[calc(100%-1rem)] gap-0 overflow-y-auto overflow-x-hidden rounded-none p-0 sm:max-w-3xl">
-        <DialogHeader className="border-b px-4 py-3 pr-12">
+      <DialogContent className="max-h-[88dvh] max-w-[calc(100%-1rem)] gap-0 overflow-y-auto overflow-x-hidden p-0 sm:max-w-3xl">
+        <DialogHeader className="border-b border-border px-4 py-3 pr-12">
           <DialogTitle className="text-base">文章事件对比</DialogTitle>
-          <DialogDescription>对照事件身份、品牌和时间差异后，再决定文章归属。</DialogDescription>
+          <DialogDescription>对照事件身份、品牌和时间差异，再决定归属。</DialogDescription>
         </DialogHeader>
 
         <div className="grid min-w-0 divide-y sm:grid-cols-2 sm:divide-x sm:divide-y-0">
@@ -102,30 +102,30 @@ export function ArticleComparisonDialog({
           />
         </div>
 
-        <div className="grid gap-2 border-t bg-muted/15 p-3 text-xs sm:grid-cols-3">
+        <div className="grid gap-3 border-t border-border bg-muted/20 p-4 text-xs sm:grid-cols-3">
           {comparisonSummary.map((item) => (
-            <div key={item.title} className="bg-background p-2">
+            <div key={item.title} className="rounded-lg border border-border bg-card p-3">
               <p className="font-semibold">{item.title}</p>
               <p className="mt-1 leading-5 text-muted-foreground">{item.body}</p>
             </div>
           ))}
         </div>
 
-        <DialogFooter className="border-t px-4 py-3">
-          <Button size="sm" variant="outline" className="h-8 rounded-none" onClick={() => onOpenChange(false)}>
+        <DialogFooter className="border-t border-border px-4 py-3">
+          <Button size="sm" variant="outline" className="h-8" onClick={() => onOpenChange(false)}>
             保持现状
           </Button>
           {target.kind === 'brand' && (
             <Button
               size="sm"
               variant="outline"
-              className="h-8 rounded-none border-amber-300 text-amber-800 hover:bg-amber-50"
+              className="h-8 border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100"
               onClick={onMergeCandidate}
             >
               并入当前事件
             </Button>
           )}
-          <Button size="sm" className="h-8 rounded-none" onClick={onMoveCurrent}>
+          <Button size="sm" className="h-8" onClick={onMoveCurrent}>
             {target.kind === 'recommended' ? '将当前文章移至推荐事件' : '将当前文章移至该事件'}
           </Button>
         </DialogFooter>
@@ -167,7 +167,7 @@ export function ComparisonColumn({
 
   return (
     <section className="min-w-0 p-3 sm:p-4">
-      <p className="text-xs font-semibold text-muted-foreground">{eyebrow}</p>
+      <p className="text-[11px] font-semibold text-muted-foreground">{eyebrow}</p>
       <h3 className="mt-1 break-words text-sm font-semibold leading-5">{title}</h3>
       <p className="mt-1 text-xs text-muted-foreground">{source} · {time} · 综合分 {score ?? '—'}</p>
       <div className="mt-3 grid gap-1.5 text-xs">
@@ -206,7 +206,7 @@ export function StatusPill({
   children: ReactNode;
 }) {
   return (
-    <span className={`inline-flex min-h-5 items-center px-1.5 py-0.5 text-[11px] font-medium leading-4 ${workspaceStatusClass(tone)}`}>
+    <span className={`inline-flex min-h-5 items-center rounded px-1.5 py-0.5 text-[11px] font-medium leading-4 ${workspaceStatusClass(tone)}`}>
       {children}
     </span>
   );
@@ -234,7 +234,7 @@ export function InlineMetric({
 }
 
 export function EmptyEventTab({ children }: { children: ReactNode }) {
-  return <div className="bg-muted/20 px-3 py-2 text-xs text-muted-foreground">{children}</div>;
+  return <div className="rounded-lg border border-dashed border-border bg-muted/20 px-3 py-3 text-xs text-muted-foreground">{children}</div>;
 }
 
 export function EventCalibrationGroup({
@@ -250,21 +250,21 @@ export function EventCalibrationGroup({
 }) {
   return (
     <section className={WORKSPACE_SECTION_CLASS}>
-      <div className="flex min-h-7 min-w-0 flex-wrap items-center gap-2">
-        <h3 className="text-xs font-semibold">{title}</h3>
-        <span className="bg-muted px-1.5 py-0.5 text-[11px] tabular-nums text-muted-foreground">{count}</span>
+      <div className="mb-2 flex min-h-7 min-w-0 flex-wrap items-center gap-2">
+        <h3 className="text-[13px] font-semibold">{title}</h3>
+        <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] tabular-nums text-muted-foreground">{count}</span>
         {context && <div className="min-w-0 flex-1 basis-auto">{context}</div>}
       </div>
-      <div className="min-w-0 bg-muted/10">{children}</div>
+      <div className="min-w-0">{children}</div>
     </section>
   );
 }
 
 export function SectionHeader({ title, meta }: { title: string; meta?: string }) {
   return (
-    <div className="flex min-h-8 min-w-0 items-center gap-2 border-b border-border/60 px-3 py-1.5">
-      <h2 className="min-w-0 truncate text-xs font-semibold">{title}</h2>
-      {meta && <span className="ml-auto max-w-[52%] truncate text-right text-xs text-muted-foreground">{meta}</span>}
+    <div className="flex min-h-10 min-w-0 items-center gap-2 border-b border-border bg-muted/20 px-4 py-2">
+      <h2 className="min-w-0 truncate text-[13px] font-semibold">{title}</h2>
+      {meta && <span className="ml-auto max-w-[52%] truncate text-right text-[11px] text-muted-foreground">{meta}</span>}
     </div>
   );
 }
@@ -280,7 +280,7 @@ export function MetaRow({
 }) {
   const title = typeof value === 'string' ? value : undefined;
   return (
-    <div className="grid min-w-0 grid-cols-[74px_minmax(0,1fr)] gap-2">
+    <div className="grid min-w-0 grid-cols-[76px_minmax(0,1fr)] gap-2 text-xs">
       <span className="text-muted-foreground">{label}</span>
       <span className={`min-w-0 truncate ${mono ? 'font-mono text-xs tabular-nums' : ''}`} title={title}>
         {value}

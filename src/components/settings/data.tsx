@@ -166,14 +166,14 @@ export default function DataTab() {
   }
 
   return (
-    <div className="space-y-2 pt-2">
+    <div className="space-y-4">
       {/* 数据 */}
-      <Card className="py-0">
-        <CardContent className="space-y-2.5 p-3">
-          <div className="flex items-center justify-between border-b pb-2">
+      <Card>
+        <CardContent className="space-y-4 p-4">
+          <div className="flex items-center justify-between border-b border-border pb-3">
             <div className="flex items-center gap-2">
               <Database className="h-4 w-4 text-muted-foreground" />
-              <span className="text-sm font-semibold">数据</span>
+              <span className="text-sm font-semibold">数据清理</span>
             </div>
             <div className="flex items-center gap-3">
               {statsError ? (
@@ -183,7 +183,7 @@ export default function DataTab() {
               ) : (
                 <span className="text-xs text-muted-foreground">统计加载中…</span>
               )}
-              <Button size="sm" variant="ghost" className="h-7 px-2 text-xs gap-1.5" onClick={loadAllCleanupStats} disabled={refreshingStats}>
+              <Button size="sm" variant="ghost" className="h-8 gap-1.5 px-2.5 text-xs" onClick={loadAllCleanupStats} disabled={refreshingStats}>
                 <RefreshCcw className={`h-3.5 w-3.5 ${refreshingStats ? 'animate-spin' : ''}`} />
                 刷新
               </Button>
@@ -192,11 +192,11 @@ export default function DataTab() {
 
           {/* 文章数据 */}
           <div className="space-y-2">
-            <div className="text-xs font-medium text-muted-foreground flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
               <FileText className="h-3.5 w-3.5" />
               文章
             </div>
-            <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-3">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
               <CleanupButton loading={cleanupLoading === 'low-quality'} onClick={() => requestCleanup('low-quality', '删除低质量文章', cleanupStats?.articlesLowQuality ?? null)} label="低质量文章" count={cleanupStats ? cleanupStats.articlesLowQuality : null} unit="篇" />
               <CleanupButton loading={cleanupLoading === 'pushed-articles'} onClick={() => requestCleanup('pushed-articles', '清理已推送文章', cleanupStats?.articlesPushed ?? null)} label="已推送文章" count={cleanupStats ? cleanupStats.articlesPushed : null} unit="篇" />
               <CleanupButton loading={cleanupLoading === 'reset-ai'} onClick={() => requestCleanup('reset-ai', '重置AI状态', cleanupStats ? cleanupStats.articlesTotal - cleanupStats.articlesPending : null)} label="重置AI状态" icon={<RefreshCcw className="h-3.5 w-3.5" />} customLabel={cleanupStats ? `${cleanupStats.articlesTotal - cleanupStats.articlesPending} 篇已处理` : null} />
@@ -205,34 +205,34 @@ export default function DataTab() {
 
           {/* 日志数据 */}
           <div className="space-y-2">
-            <div className="text-xs font-medium text-muted-foreground flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
               <Database className="h-3.5 w-3.5" />
               日志
             </div>
-            <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-3">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
               <CleanupButton loading={cleanupLoading === 'dedup-logs'} onClick={() => requestCleanup('dedup-logs', '清理去重日志', cleanupStats?.dedupLogs ?? null)} label="去重日志" count={cleanupStats ? cleanupStats.dedupLogs : null} unit="条" />
               <CleanupButton loading={cleanupLoading === 'fetch-logs'} onClick={() => requestCleanup('fetch-logs', '清理抓取日志', cleanupStats?.fetchLogs ?? null)} label="抓取日志" count={cleanupStats ? cleanupStats.fetchLogs : null} unit="条" />
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-dashed">
-            <Button size="sm" variant="outline" disabled={vacuuming} onClick={handleVacuum} className="h-7 shrink-0 gap-1.5 px-2.5 text-xs">
+          <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
+            <Button size="sm" variant="outline" disabled={vacuuming} onClick={handleVacuum} className="h-8 shrink-0 gap-1.5 px-3 text-xs">
               {vacuuming ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Shrink className="h-3.5 w-3.5" />}
               压缩数据库
             </Button>
             <span className="text-xs text-muted-foreground">当前 {formatDbSize(dbSize)}（清理后需压缩才释放磁盘空间）</span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-dashed">
-            <Button size="sm" variant="destructive" disabled={deleteAllLoading} onClick={() => setDeleteAllOpen(true)} className="h-7 shrink-0 gap-1.5 px-2.5 text-xs">
+          <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
+            <Button size="sm" variant="destructive" disabled={deleteAllLoading} onClick={() => setDeleteAllOpen(true)} className="h-8 shrink-0 gap-1.5 px-3 text-xs">
               {deleteAllLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
               删除所有文章
             </Button>
             <span className="text-xs text-muted-foreground">{cleanupStats ? `${cleanupStats.articlesTotal} 篇` : '—'}</span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-dashed">
-            <Button size="sm" variant="destructive" disabled={purgeAllLoading} onClick={() => setPurgeAllOpen(true)} className="h-7 shrink-0 gap-1.5 px-2.5 text-xs">
+          <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
+            <Button size="sm" variant="destructive" disabled={purgeAllLoading} onClick={() => setPurgeAllOpen(true)} className="h-8 shrink-0 gap-1.5 px-3 text-xs">
               {purgeAllLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
               一键清空所有数据
             </Button>
@@ -241,7 +241,7 @@ export default function DataTab() {
             </span>
           </div>
 
-          <p className="text-xs text-muted-foreground pt-1">⚠️ 危险操作不可撤销，建议先备份数据库。</p>
+          <p className="flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50/70 px-3 py-2 text-xs text-red-700">危险操作不可撤销，建议先在「备份恢复」备份。</p>
         </CardContent>
       </Card>
 
@@ -251,7 +251,7 @@ export default function DataTab() {
           <AlertDialogHeader>
             <AlertDialogTitle>确认删除全部文章？</AlertDialogTitle>
             <AlertDialogDescription>
-              此操作不可撤销，将删除数据库中所有文章及其推送日志。
+              将删除全部文章及其推送日志，且无法撤销。
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -274,9 +274,7 @@ export default function DataTab() {
           <AlertDialogHeader>
             <AlertDialogTitle>确认清空所有业务数据？</AlertDialogTitle>
             <AlertDialogDescription>
-              将删除所有文章、推送日志、未入库记录、抓取日志和任务历史。
-              数据源、关键词和设置将被保留。
-              此操作不可撤销，建议先备份数据库。
+              将删除全部文章、推送日志、未入库记录、抓取日志和任务历史，并保留数据源、关键词和设置。此操作不可撤销，建议先备份。
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -300,8 +298,8 @@ export default function DataTab() {
             <AlertDialogTitle>确认{pendingAction?.label ?? '执行此操作'}？</AlertDialogTitle>
             <AlertDialogDescription>
               {pendingAction?.count != null
-                ? `将处理 ${pendingAction.count} 条数据，此操作不可撤销。`
-                : '此操作不可撤销，请确认继续。'}
+                ? `将处理 ${pendingAction.count} 条数据，且无法撤销。`
+                : '此操作无法撤销，请确认。'}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -330,13 +328,13 @@ function CleanupButton({ loading, onClick, label, count, unit, icon, customLabel
   customLabel?: string | null
 }) {
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex items-center gap-2.5">
       <Button
         size="sm"
         variant="outline"
         disabled={loading}
         onClick={onClick}
-        className="h-7 shrink-0 gap-1.5 px-2.5 text-xs"
+        className="h-8 shrink-0 gap-1.5 px-3 text-xs"
       >
         {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : (icon ?? <Trash2 className="h-3.5 w-3.5" />)}
         {label}

@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { toast } from 'sonner'
 import {
-  Loader2, Activity,
+  Loader2, Activity, Play, RotateCcw, Search, Square,
 } from 'lucide-react'
 
 import type {
@@ -557,7 +557,7 @@ export default function CrawlLogTab({ active = true }: { active?: boolean }) {
     try {
       const result = await triggerArticleWorkflow(articleId, step, 'retry')
       if (!result.queued) throw new Error(result.reason || '任务未能启动')
-      toast.success('恢复任务已启动，可持续查看 Job 进度', { duration: 1800 })
+      toast.success('恢复任务已启动，可在工作台查看进度', { duration: 1800 })
       scheduleWorkQueueSummaryRefresh()
       await refreshSnapshot()
       return true
@@ -645,26 +645,34 @@ export default function CrawlLogTab({ active = true }: { active?: boolean }) {
     stageRequestLoading[stage] || stageLoading[stage]
 
   return (
-    <div className="flex h-full min-w-0 max-w-full flex-col overflow-x-hidden [&_[data-slot=button]]:rounded-none [&_[data-slot=badge]]:rounded-none">
+    <div className="flex h-full min-w-0 max-w-full flex-col overflow-x-hidden">
       {/* ===== Header ===== */}
-      <div className="border-b bg-muted px-2 py-1 sm:px-4 sm:py-2 space-y-1.5 sm:space-y-2">
-        <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-1 sm:flex sm:items-center sm:gap-2">
-          <div className="order-1 flex min-w-0 items-center gap-2 shrink-0">
-            <span className="text-sm font-semibold">任务中心</span>
-
+      <div className="space-y-2.5 border-b border-border bg-card px-3 py-2.5 sm:px-4 sm:py-3">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-2">
+          <div className="flex min-w-0 shrink-0 items-center gap-2">
+            <h1 className="text-[15px] font-semibold tracking-tight">工作台</h1>
             {headerBadge.spinning ? (
-              <Badge variant={headerBadge.variant} className="text-xs px-2 py-0 gap-1 border-blue-300 text-blue-700 bg-blue-50">
+              <Badge variant="outline" className="gap-1 border-blue-200 bg-blue-50 px-2 py-0.5 text-xs text-blue-700">
                 <Loader2 className="h-3 w-3 animate-spin" />
                 {headerBadge.label}
               </Badge>
             ) : (
-              <Badge variant={headerBadge.variant} className={`text-xs px-2 py-0 ${headerBadge.label === '已完成' ? 'bg-emerald-100 text-emerald-700' : ''}`}>
+              <Badge
+                variant="outline"
+                className={`px-2 py-0.5 text-xs ${
+                  headerBadge.label === '已完成'
+                    ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                    : headerBadge.label === '失败'
+                      ? 'border-red-200 bg-red-50 text-red-700'
+                      : 'border-border bg-muted/60 text-muted-foreground'
+                }`}
+              >
                 {headerBadge.label}
               </Badge>
             )}
           </div>
 
-          <div className="order-3 col-span-2 grid w-full grid-cols-5 gap-1 sm:order-2 sm:flex sm:w-auto">
+          <div className="order-3 grid w-full grid-cols-5 gap-1 sm:order-none sm:flex sm:w-auto">
             {WORKFLOW_STAGES.map(stage => (
               <StageButton
                 key={stage}
@@ -677,27 +685,27 @@ export default function CrawlLogTab({ active = true }: { active?: boolean }) {
             ))}
           </div>
 
-          <div className="hidden min-w-0 flex-1 sm:order-3 sm:block">
+          <div className="hidden min-w-0 flex-1 md:block">
             <RuntimeStatusBar runtime={snapshot?.runtime} />
           </div>
 
-          <div className="hidden shrink-0 items-center gap-2 px-1 text-[11px] text-muted-foreground sm:order-4 sm:flex">
-            <span>已公开 <b className="font-medium tabular-nums text-sky-700">{filterCounts['normal-public'] ?? 0}</b></span>
-            <span>已推送 <b className="font-medium tabular-nums text-emerald-700">{filterCounts['normal-pushed'] ?? 0}</b></span>
+          <div className="hidden shrink-0 items-center gap-3 text-[11px] text-muted-foreground sm:flex">
+            <span>已公开 <b className="font-semibold tabular-nums text-sky-700">{filterCounts['normal-public'] ?? 0}</b></span>
+            <span>已推送 <b className="font-semibold tabular-nums text-emerald-700">{filterCounts['normal-pushed'] ?? 0}</b></span>
           </div>
 
-          <div className="order-2 grid w-full grid-cols-3 gap-1 sm:order-4 sm:flex sm:w-auto sm:items-center sm:gap-2">
-            <label className={WORKBENCH_TOGGLE_CLASS}>
+          <div className="order-2 grid w-full grid-cols-3 gap-1 sm:order-none sm:flex sm:w-auto sm:items-center sm:gap-1.5">
+            <label className={WORKBENCH_TOGGLE_CLASS} title="包含未入库条目">
               <Switch
                 checked={filterState.includeDiscarded}
                 onCheckedChange={(v) => setFilterState(prev => ({ ...prev, includeDiscarded: v }))}
                 aria-label="包含未入库项"
                 className={WORKBENCH_SWITCH_CLASS}
               />
-              <span>未入</span>
+              <span>未入库</span>
             </label>
 
-            <label className={WORKBENCH_TOGGLE_CLASS}>
+            <label className={WORKBENCH_TOGGLE_CLASS} title="只看今天发布的文章">
               <Switch
                 checked={filterState.publishedToday}
                 onCheckedChange={(v) => setFilterState(prev => ({ ...prev, publishedToday: v }))}
@@ -707,14 +715,15 @@ export default function CrawlLogTab({ active = true }: { active?: boolean }) {
               <span>今日</span>
             </label>
 
-            <label className={WORKBENCH_TOGGLE_CLASS}>
+            <label className={WORKBENCH_TOGGLE_CLASS} title="自动定时抓取">
               {autoCrawl === null ? (
-                <span className="text-[10px] text-muted-foreground/50 italic">读取中...</span>
+                <span className="text-[11px] italic text-muted-foreground">读取中…</span>
               ) : (
                 <Switch
                   checked={autoCrawl}
                   onCheckedChange={handleToggleAutoCrawl}
                   disabled={autoCrawlSaving}
+                  aria-label="自动抓取"
                   className={WORKBENCH_SWITCH_CLASS}
                 />
               )}
@@ -722,13 +731,14 @@ export default function CrawlLogTab({ active = true }: { active?: boolean }) {
             </label>
           </div>
 
-          <div className={`order-4 col-span-2 grid w-full gap-1 sm:order-5 sm:flex sm:w-auto sm:items-center sm:gap-1 ${isAnyRunning ? 'grid-cols-4' : 'grid-cols-3'}`}>
+          <div className={`order-4 col-span-2 grid w-full gap-1 sm:order-none sm:flex sm:w-auto sm:items-center ${isAnyRunning ? 'grid-cols-4' : 'grid-cols-3'}`}>
             <Button
               size="sm"
               onClick={() => runStage('all')}
               disabled={isOperationBusy}
               className={WORKBENCH_PRIMARY_ACTION_CLASS}
             >
+              <Play className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{stageButtonLoading('all') ? '运行中' : '全量抓取'}</span>
             </Button>
 
@@ -741,6 +751,7 @@ export default function CrawlLogTab({ active = true }: { active?: boolean }) {
                 className={WORKBENCH_PRIMARY_ACTION_CLASS}
                 aria-label="停止后台抓取"
               >
+                <Square className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>{stopLoading ? '停止中' : '停止'}</span>
               </Button>
             )}
@@ -751,8 +762,9 @@ export default function CrawlLogTab({ active = true }: { active?: boolean }) {
               onClick={handleRefresh}
               disabled={refreshing}
               className={WORKBENCH_ACTION_CLASS}
-              title="从数据库拉取真实状态,清除卡住的转圈"
+              title="刷新当前状态"
             >
+              <RotateCcw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} aria-hidden="true" />
               <span>{refreshing ? '刷新中' : '刷新'}</span>
             </Button>
 
@@ -763,16 +775,17 @@ export default function CrawlLogTab({ active = true }: { active?: boolean }) {
               className={WORKBENCH_ACTION_CLASS}
               title="搜索全部历史文章"
             >
+              <Search className="h-3.5 w-3.5" aria-hidden="true" />
               <span>搜索</span>
             </Button>
           </div>
         </div>
 
-        <div className="flex min-w-0 items-center justify-between gap-2 border-t border-border/70 pt-1 sm:hidden">
+        <div className="flex min-w-0 items-center justify-between gap-2 rounded-lg bg-muted/50 px-2 py-1.5 md:hidden">
           <RuntimeStatusBar runtime={snapshot?.runtime} />
-          <div className="flex shrink-0 items-center gap-2 px-1 text-[10px] text-muted-foreground">
-            <span>已公开 <b className="font-medium tabular-nums text-sky-700">{filterCounts['normal-public'] ?? 0}</b></span>
-            <span>已推送 <b className="font-medium tabular-nums text-emerald-700">{filterCounts['normal-pushed'] ?? 0}</b></span>
+          <div className="flex shrink-0 items-center gap-2 text-[11px] text-muted-foreground">
+            <span>已公开 <b className="font-semibold tabular-nums text-sky-700">{filterCounts['normal-public'] ?? 0}</b></span>
+            <span>已推送 <b className="font-semibold tabular-nums text-emerald-700">{filterCounts['normal-pushed'] ?? 0}</b></span>
           </div>
         </div>
 
@@ -785,9 +798,6 @@ export default function CrawlLogTab({ active = true }: { active?: boolean }) {
           filterCounts={{ ...filterCounts, 'attention-all': humanQueue?.total, 'anomaly-review': humanQueue?.clusterReview, 'anomaly-low-confidence': humanQueue?.lowConfidence }}
           onOpenHumanQueue={openLibrary}
         />
-        <p className="text-[10px] leading-4 text-muted-foreground">
-          运行记录为近期窗口；人工关注按全库分页，技术待办完整保留。
-        </p>
 
         <TaskStatusPanels
           activeTaskView={activeTaskView}
@@ -807,7 +817,7 @@ export default function CrawlLogTab({ active = true }: { active?: boolean }) {
        * 移动端的长标题会把文章行推到可视区外。原生纵向滚动可把列表宽度稳定约束在父容器内。
        */}
       <div className="flex-1 min-h-0 min-w-0 max-w-full overflow-x-hidden overflow-y-auto overscroll-contain">
-        <div className="w-full min-w-0 max-w-full space-y-1.5 p-2 sm:p-3">
+        <div className="w-full min-w-0 max-w-full space-y-2 p-3 sm:p-4">
           {filteredSources.map(source => (
             <SourceBlock
               key={source.id}
@@ -832,7 +842,7 @@ export default function CrawlLogTab({ active = true }: { active?: boolean }) {
           {filteredSources.length === 0 && (
             error ? (
               <EmptyState
-                title="任务中心加载失败"
+                title="工作台加载失败"
                 description={error}
                 action={
                   <Button size="sm" variant="outline" onClick={handleRefresh} disabled={refreshing}>
@@ -842,8 +852,8 @@ export default function CrawlLogTab({ active = true }: { active?: boolean }) {
               />
             ) : isFilterStateActive(filterState) ? (
               <EmptyState
-                title="当前筛选条件下无匹配文章"
-                description={sources.length > 0 ? '点击「清除筛选」查看所有文章' : undefined}
+                title="当前筛选下没有文章"
+                description={sources.length > 0 ? '清除筛选可查看全部文章' : undefined}
                 action={
                   <Button size="sm" variant="outline" onClick={() => setFilterState(EMPTY_FILTER_STATE)}>
                     清除筛选
@@ -852,8 +862,8 @@ export default function CrawlLogTab({ active = true }: { active?: boolean }) {
               />
             ) : (
               <EmptyState
-                title="等待抓取任务..."
-                description="在「设置 → 源管理」中启用数据源，或点击上方「采集」按钮手动触发"
+                title="还没有文章"
+                description="到「设置 → 源管理」启用数据源，或点击上方「采集」开始抓取"
                 icon={<Activity className="h-8 w-8" />}
               />
             )

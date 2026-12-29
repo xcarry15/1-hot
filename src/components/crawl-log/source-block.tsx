@@ -19,11 +19,11 @@ function humanizeSourceError(value?: string): string {
 }
 
 const SOURCE_STATUS_CONFIG: Record<SourceProgress['status'], { icon: LucideIcon; iconClass: string; panelClass: string }> = {
-  running: { icon: Loader2, iconClass: 'animate-spin text-blue-600', panelClass: 'bg-blue-50/80 border-blue-200/50' },
-  success: { icon: CheckCircle2, iconClass: 'text-emerald-600', panelClass: 'bg-emerald-50/80 border-emerald-200/50' },
-  'not-run': { icon: Clock3, iconClass: 'text-muted-foreground', panelClass: 'bg-muted/50 border-border' },
-  warning: { icon: Clock3, iconClass: 'text-amber-600', panelClass: 'bg-amber-50/80 border-amber-200/50' },
-  error: { icon: XCircle, iconClass: 'text-destructive', panelClass: 'bg-red-50/80 border-red-200/50' },
+  running: { icon: Loader2, iconClass: 'animate-spin text-blue-600', panelClass: 'bg-card hover:bg-muted/40' },
+  success: { icon: CheckCircle2, iconClass: 'text-emerald-600', panelClass: 'bg-card hover:bg-muted/40' },
+  'not-run': { icon: Clock3, iconClass: 'text-muted-foreground', panelClass: 'bg-card hover:bg-muted/40' },
+  warning: { icon: Clock3, iconClass: 'text-amber-600', panelClass: 'bg-card hover:bg-muted/40' },
+  error: { icon: XCircle, iconClass: 'text-destructive', panelClass: 'bg-card hover:bg-muted/40' },
 }
 
 // ========== Source Block ==========
@@ -152,13 +152,13 @@ export const SourceBlock = memo(function SourceBlock({
     return (
       <button
         type="button"
-        className="flex w-full items-center gap-1 border-b border-border/40 px-2 py-0.5 text-left text-xs text-muted-foreground hover:text-foreground"
+        className="flex w-full items-center gap-1.5 border-b border-border/60 bg-muted/20 px-3 py-1.5 text-left text-[11px] text-muted-foreground transition-colors hover:text-foreground"
         onClick={() => toggleArticleGroup(group)}
         aria-expanded={isExpanded}
       >
-        <span>{isExpanded ? '▾' : '▸'}</span>
+        <span className="text-[10px]">{isExpanded ? '▾' : '▸'}</span>
         <span className="font-medium">{label}</span>
-        <span className="text-muted-foreground/60">({count})</span>
+        <span className="tabular-nums text-muted-foreground/70">{count}</span>
       </button>
     )
   }
@@ -170,11 +170,11 @@ export const SourceBlock = memo(function SourceBlock({
     return (
       <div
         key={group}
-        className={`border-t border-dashed ${isBlacklist ? 'bg-red-50/30' : 'bg-muted/20'}`}
+        className={`border-t border-border/60 ${isBlacklist ? 'bg-red-50/30' : 'bg-muted/10'}`}
       >
         {renderGroupHeader(group, groupLabel, items.length)}
         {!collapsedArticleGroups.has(group) && (
-          <div className="divide-y divide-border/30 px-1 py-0.5">
+          <div className="divide-y divide-border/40 px-1 py-0.5">
             {items.map(item => (
               <DiscardedRow
                 key={item.id}
@@ -192,39 +192,41 @@ export const SourceBlock = memo(function SourceBlock({
   }
 
   return (
-    <div className="w-full min-w-0 max-w-full overflow-hidden rounded-none border border-border bg-card">
+    <div className="w-full min-w-0 max-w-full overflow-hidden rounded-xl border border-border bg-card shadow-[0_1px_2px_rgba(16,24,40,0.03)]">
       <button
         onClick={() => onToggle(source.id)}
-        className={`w-full grid grid-cols-[6.25rem_minmax(0,1fr)] items-center gap-x-1 border-b px-2 py-1.5 text-left text-sm sm:grid-cols-[7.5rem_minmax(0,1fr)] ${statusConfig.panelClass} transition-opacity hover:opacity-80`}
+        className={`w-full border-b border-border px-3 py-2 text-left transition-colors ${statusConfig.panelClass}`}
       >
-        <div className="flex min-w-0 items-center gap-1.5">
-          <StatusIcon className={`h-4 w-4 ${statusConfig.iconClass}`} />
-          <span className="min-w-0 truncate font-semibold" title={source.name}>{source.name}</span>
-        </div>
-        <div className="flex min-w-0 flex-nowrap items-center gap-x-1 overflow-hidden whitespace-nowrap text-[11px] sm:gap-x-1.5 sm:text-xs">
-          <Badge
-            variant="secondary"
-            className={`shrink-0 rounded-none px-1.5 py-0 text-[11px] sm:text-xs ${source.lastRunStatus === 'failed' ? 'bg-red-100 text-red-700' : source.lastRunStatus === 'success' ? 'bg-emerald-100 text-emerald-700' : 'text-muted-foreground'}`}
-            title={humanizeSourceError(source.lastRunError) || '源级最近一次采集结果'}
-          >
-            {lastRunLabel}
-          </Badge>
-          <span className="shrink-0 text-muted-foreground">文章 {totalCount}</span>
-          <span className="shrink-0 text-sky-700">公开 {publicCount}</span>
-          <span className="shrink-0 text-emerald-700">推送 {pushedCount}</span>
-          <span className={`shrink-0 ${anomalyCount > 0 ? 'font-medium text-red-700' : 'text-muted-foreground'}`}>异常 {anomalyCount}</span>
-          {manualCount > 0 && <span className="shrink-0 font-medium text-red-700">需人工处理 {manualCount}</span>}
-          {autoRetryCount > 0 && <span className="shrink-0 font-medium text-blue-700">自动恢复 {autoRetryCount}</span>}
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+          <div className="flex min-w-0 shrink-0 items-center gap-2">
+            <StatusIcon className={`h-4 w-4 shrink-0 ${statusConfig.iconClass}`} />
+            <span className="max-w-[10rem] truncate text-[13px] font-semibold sm:max-w-[14rem]" title={source.name}>{source.name}</span>
+          </div>
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-muted-foreground sm:text-xs">
+            <Badge
+              variant="secondary"
+              className={`h-5 shrink-0 px-2 py-0 text-[11px] ${source.lastRunStatus === 'failed' ? 'bg-red-50 text-red-700' : source.lastRunStatus === 'success' ? 'bg-emerald-50 text-emerald-700' : 'bg-muted text-muted-foreground'}`}
+              title={humanizeSourceError(source.lastRunError) || '源级最近一次采集结果'}
+            >
+              {lastRunLabel}
+            </Badge>
+            <span className="shrink-0">文章 <b className="font-medium text-foreground/80">{totalCount}</b></span>
+            <span className="shrink-0 text-sky-700">公开 {publicCount}</span>
+            <span className="shrink-0 text-emerald-700">推送 {pushedCount}</span>
+            <span className={`shrink-0 ${anomalyCount > 0 ? 'font-medium text-red-700' : ''}`}>异常 {anomalyCount}</span>
+            {manualCount > 0 && <span className="shrink-0 font-medium text-red-700">需人工 {manualCount}</span>}
+            {autoRetryCount > 0 && <span className="shrink-0 font-medium text-blue-700">自动恢复 {autoRetryCount}</span>}
+          </div>
         </div>
       </button>
 
       {source.expanded && (articles.length > 0 || visibleDiscardedCount > 0) && (
-        <div className="bg-background/50">
+        <div className="bg-card">
           {articles.length > 0 && (
-            <div className="border-t border-border/40">
+            <div className="border-t border-border/60">
               {renderGroupHeader('articles', '正常文章', articles.length)}
               {!collapsedArticleGroups.has('articles') && (
-                <div className="w-full min-w-0 max-w-full divide-y divide-border/20">
+                <div className="w-full min-w-0 max-w-full divide-y divide-border/50">
                   {articles.map(article => (
                     <ArticleRow
                       key={article.id}
@@ -249,13 +251,13 @@ export const SourceBlock = memo(function SourceBlock({
       )}
 
       {source.error && (
-        <div className="px-2 py-1 text-xs text-destructive bg-red-50/50">
+        <div className="border-t border-red-100 bg-red-50/60 px-3 py-2 text-xs text-destructive">
           <div className="flex items-center gap-2">
             <span className="min-w-0 flex-1 break-words">{humanizeSourceError(source.error)}</span>
             {onRetrySource && (
               <button
                 type="button"
-                className="shrink-0 rounded-none border border-destructive/30 px-1.5 py-0.5 hover:bg-red-100"
+                className="shrink-0 rounded border border-red-200 bg-white px-2 py-0.5 text-[11px] font-medium hover:bg-red-50"
                 onClick={(event) => { event.stopPropagation(); onRetrySource(source.id) }}
                 disabled={isJobRunning}
               >

@@ -40,21 +40,21 @@ export default function KeywordExportCard() {
   }
 
   return (
-    <Card className="py-0">
-      <CardContent className="flex flex-wrap items-start gap-3 p-3">
+    <Card>
+      <CardContent className="flex flex-wrap items-start gap-3 p-4">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2 text-sm font-semibold">
             <FileSpreadsheet className="h-4 w-4 text-muted-foreground" />
             关键词表格
           </div>
-          <p className="mt-1 text-xs text-muted-foreground">批量编辑关键词和候选词，状态由工作表名称表达。</p>
+          <p className="mt-1 text-xs leading-5 text-muted-foreground">批量编辑关键词和候选词。</p>
         </div>
         <div className="flex shrink-0 gap-2">
-          <Button type="button" size="sm" variant="outline" className="h-7 gap-1.5 px-2.5 text-xs" disabled={keywordBusy !== null} onClick={() => void handleKeywordExport()}>
+          <Button type="button" size="sm" variant="outline" className="h-8 gap-1.5 px-3 text-xs" disabled={keywordBusy !== null} onClick={() => void handleKeywordExport()}>
             {keywordBusy === 'export' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
             导出 XLSX
           </Button>
-          <Button type="button" size="sm" variant="outline" className="h-7 gap-1.5 px-2.5 text-xs" disabled={keywordBusy !== null} onClick={() => keywordInputRef.current?.click()}>
+          <Button type="button" size="sm" variant="outline" className="h-8 gap-1.5 px-3 text-xs" disabled={keywordBusy !== null} onClick={() => keywordInputRef.current?.click()}>
             {keywordBusy === 'import' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileUp className="h-3.5 w-3.5" />}
             导入 XLSX
           </Button>

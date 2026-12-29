@@ -29,8 +29,8 @@ import { CRAWL_LOG_ROW_HOVER_CLASS } from './styles'
 
 // ========== Discarded Row ==========
 
-const DISCARDED_ROW_CLASS = `group min-w-0 overflow-hidden px-1 py-0.5 text-[11px] leading-4 text-muted-foreground ${CRAWL_LOG_ROW_HOVER_CLASS}`
-const RETRY_BUTTON_CLASS = 'inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-none text-emerald-600 transition-colors hover:bg-emerald-50 hover:text-emerald-700'
+const DISCARDED_ROW_CLASS = `group min-w-0 overflow-hidden px-3 py-1.5 text-[11px] leading-4 text-muted-foreground ${CRAWL_LOG_ROW_HOVER_CLASS}`
+const RETRY_BUTTON_CLASS = 'inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-emerald-600 transition-colors hover:bg-emerald-50 hover:text-emerald-700'
 
 export function DiscardedRow({
   item,
@@ -99,20 +99,20 @@ export function DiscardedRow({
 
   return (
     <div className={DISCARDED_ROW_CLASS}>
-      <div className="flex min-w-0 flex-nowrap items-center gap-x-1">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 sm:flex-nowrap">
         {pubDate && (
-          <span className="shrink-0 font-mono text-[10px] leading-4 tabular-nums text-muted-foreground/70">
+          <span className="shrink-0 font-mono text-[11px] leading-4 tabular-nums text-muted-foreground/80">
             {pubDate}
           </span>
         )}
         <button
-          className="min-w-0 flex-1 truncate text-left text-[12px] leading-4 text-muted-foreground group-hover:text-foreground"
+          className="min-w-0 flex-1 truncate text-left text-xs leading-5 text-muted-foreground transition-colors group-hover:text-foreground"
           title={item.title}
           onClick={() => onOpen?.(item.id)}
         >
           {item.title}
         </button>
-        <span className="shrink-0 rounded-none bg-amber-100 px-1 py-0 text-[10px] leading-4 text-amber-700">
+        <span className="shrink-0 rounded bg-amber-50 px-1.5 py-0.5 text-[11px] leading-none text-amber-700">
           {label}
         </span>
         {isKeywordFiltered && (

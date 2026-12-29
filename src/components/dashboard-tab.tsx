@@ -221,17 +221,17 @@ export default function DashboardTab({ active = true }: { active?: boolean }) {
 
   if (loading) {
     return (
-      <div className="space-y-1 pt-0">
-        <div className="flex min-h-10 items-center justify-between gap-2 border bg-border px-1.5">
+      <div className="space-y-3">
+        <div className="flex min-h-12 items-center justify-between gap-2 rounded-xl border border-border bg-card px-3 py-2">
           <Skeleton className="h-5 w-24" />
-          <Skeleton className="h-7 w-20" />
+          <Skeleton className="h-8 w-24" />
         </div>
-        <div className="grid grid-cols-1 gap-1 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {[0, 1, 2, 3].map((item) => (
-            <Card key={item} className="py-0"><CardContent className="space-y-2 p-2"><Skeleton className="h-4 w-20" /><Skeleton className="h-12 w-full" /></CardContent></Card>
+            <Card key={item}><CardContent className="space-y-2 p-4"><Skeleton className="h-4 w-20" /><Skeleton className="h-12 w-full" /></CardContent></Card>
           ))}
         </div>
-        <Card className="py-0"><CardContent className="space-y-2 p-2"><Skeleton className="h-4 w-24" /><Skeleton className="h-32 w-full" /></CardContent></Card>
+        <Card><CardContent className="space-y-2 p-4"><Skeleton className="h-4 w-24" /><Skeleton className="h-32 w-full" /></CardContent></Card>
       </div>
     )
   }
@@ -253,9 +253,9 @@ export default function DashboardTab({ active = true }: { active?: boolean }) {
 
   const summary = analytics.summary
   return (
-    <div className="space-y-1 pt-0 [&_[data-slot=card]]:rounded-none [&_[data-slot=card]]:shadow-none">
+    <div className="space-y-3">
       {loadError && (
-        <div role="alert" className="flex items-center justify-between gap-2 border border-amber-200 bg-amber-50 px-2 py-1.5 text-xs text-amber-800">
+        <div role="alert" className="flex items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
           <span>概览刷新失败，当前显示上次成功读取的数据。</span>
           <Button size="sm" variant="outline" onClick={() => void fetchData()} disabled={loading} className="h-6 shrink-0 px-2 text-[11px]">
             {loading ? <RefreshCw className="mr-1 h-3 w-3 animate-spin" /> : null}
@@ -263,48 +263,48 @@ export default function DashboardTab({ active = true }: { active?: boolean }) {
           </Button>
         </div>
       )}
-      <div className="flex min-h-10 flex-wrap items-stretch border bg-border">
-        <div className="flex items-center gap-1 bg-background px-1.5">
-          <h2 className="text-sm font-semibold">概览</h2>
+      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-card px-3 py-2.5 shadow-[0_1px_2px_rgba(16,24,40,0.03)]">
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="text-sm font-semibold">数据概览</h2>
           <select
             id="overview-range"
             value={range}
             onChange={(event) => setRange(event.target.value as DashboardAnalyticsRange)}
-            className="h-6 border bg-background px-1.5 text-[10px] outline-none focus:ring-1 focus:ring-ring"
+            className="h-8 rounded-md border border-border bg-background px-2 text-xs outline-none focus-visible:border-blue-500 focus-visible:ring-2 focus-visible:ring-blue-500/15"
           >
             {RANGE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
           </select>
           <button
-            className={`h-6 border px-1.5 text-[10px] transition-colors ${range === 'all' ? 'cursor-not-allowed text-muted-foreground' : 'hover:bg-muted'} ${autoRefresh ? 'text-foreground' : 'text-muted-foreground'}`}
+            className={`h-8 rounded-md border border-border px-2.5 text-xs transition-colors ${range === 'all' ? 'cursor-not-allowed text-muted-foreground opacity-60' : 'hover:bg-muted'} ${autoRefresh ? 'bg-muted/60 text-foreground' : 'text-muted-foreground'}`}
             onClick={() => setAutoRefresh(!autoRefresh)}
             aria-pressed={autoRefresh}
             disabled={range === 'all'}
           >
-            自动更新 {range === 'all' ? '关（全部范围）' : autoRefresh ? '开' : '关'}
+            自动更新 {range === 'all' ? '关' : autoRefresh ? '开' : '关'}
           </button>
-          <Button size="sm" variant="ghost" className="h-6 gap-1 rounded-none px-1.5 text-[10px]" onClick={handleRefresh}>
-            <RefreshCw className="h-3 w-3" />刷新
+          <Button size="sm" variant="outline" className="h-8 gap-1.5 px-2.5 text-xs" onClick={handleRefresh}>
+            <RefreshCw className="h-3.5 w-3.5" />刷新
           </Button>
         </div>
-        <div className="grid min-w-[300px] flex-1 grid-cols-3 gap-px">
-          <div className="flex items-center justify-between gap-2 bg-background px-2"><span className="text-[10px] text-muted-foreground">公开浏览</span><strong className="text-sm tabular-nums">{formatNumber(summary.views)}</strong></div>
-          <div className="flex items-center justify-between gap-2 bg-background px-2"><span className="text-[10px] text-muted-foreground">查看原文</span><strong className="text-sm tabular-nums">{formatNumber(summary.originalClicks)}</strong></div>
-          <div className="flex items-center justify-between gap-2 bg-background px-2"><span className="text-[10px] text-muted-foreground">点击率</span><strong className="text-sm tabular-nums">{formatPercent(summary.clickRate)}</strong></div>
+        <div className="ml-auto grid grid-cols-3 gap-2 sm:flex sm:items-center sm:gap-4">
+          <div className="flex items-baseline gap-1.5"><span className="text-[11px] text-muted-foreground">公开浏览</span><strong className="text-sm tabular-nums">{formatNumber(summary.views)}</strong></div>
+          <div className="flex items-baseline gap-1.5"><span className="text-[11px] text-muted-foreground">查看原文</span><strong className="text-sm tabular-nums">{formatNumber(summary.originalClicks)}</strong></div>
+          <div className="flex items-baseline gap-1.5"><span className="text-[11px] text-muted-foreground">点击率</span><strong className="text-sm tabular-nums">{formatPercent(summary.clickRate)}</strong></div>
         </div>
       </div>
 
-      <section className="space-y-1">
+      <section className="space-y-3">
 
           <Card className="py-0">
-            <CardContent className="p-2.5 sm:p-3">
-              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <CardContent className="p-4">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h3 className="text-sm font-medium">数据源质量</h3>
+                  <h3 className="text-sm font-semibold">数据源质量</h3>
                 </div>
                 <select
                   value={sourceSort}
                   onChange={(event) => setSourceSort(event.target.value as SourceSort)}
-                  className="h-7 border bg-background px-2 text-[11px] outline-none focus:ring-1 focus:ring-ring"
+                  className="h-8 rounded-md border border-border bg-background px-2 text-xs outline-none focus-visible:border-blue-500 focus-visible:ring-2 focus-visible:ring-blue-500/15"
                   aria-label="数据源排序"
                 >
                   <option value="found">按发现数</option>
@@ -320,10 +320,10 @@ export default function DashboardTab({ active = true }: { active?: boolean }) {
                 </select>
               </div>
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[1060px] whitespace-nowrap border-collapse text-[11px]">
+                <table className="w-full min-w-[1060px] whitespace-nowrap border-collapse text-xs">
                   <thead>
-                    <tr className="border-b text-left text-[11px] text-muted-foreground">
-                      <th className="px-2 py-1.5 font-medium">
+                    <tr className="border-b border-border text-left text-[11px] text-muted-foreground">
+                      <th className="px-2 py-2 font-semibold">
                         <span className="inline-flex items-center gap-1">
                           数据源
                           <button
@@ -335,7 +335,7 @@ export default function DashboardTab({ active = true }: { active?: boolean }) {
                           </button>
                         </span>
                       </th>
-                      <th className="px-2 py-1.5 font-medium">
+                      <th className="px-2 py-2 font-semibold">
                         <span className="inline-flex items-center gap-1">
                           发现
                           <button
@@ -347,7 +347,7 @@ export default function DashboardTab({ active = true }: { active?: boolean }) {
                           </button>
                         </span>
                       </th>
-                      <th className="px-2 py-1.5 font-medium">
+                      <th className="px-2 py-2 font-semibold">
                         <span className="inline-flex items-center gap-1">
                           文章总数
                           <button
@@ -359,7 +359,7 @@ export default function DashboardTab({ active = true }: { active?: boolean }) {
                           </button>
                         </span>
                       </th>
-                      <th className="px-2 py-1.5 font-medium">
+                      <th className="px-2 py-2 font-semibold">
                         <span className="inline-flex items-center gap-1">
                           平均分
                           <button
@@ -371,7 +371,7 @@ export default function DashboardTab({ active = true }: { active?: boolean }) {
                           </button>
                         </span>
                       </th>
-                      <th className="px-2 py-1.5 font-medium">
+                      <th className="px-2 py-2 font-semibold">
                         <span className="inline-flex items-center gap-1">
                           入库
                           <button
@@ -383,7 +383,7 @@ export default function DashboardTab({ active = true }: { active?: boolean }) {
                           </button>
                         </span>
                       </th>
-                      <th className="px-2 py-1.5 font-medium">
+                      <th className="px-2 py-2 font-semibold">
                         <span className="inline-flex items-center gap-1">
                           处理
                           <button
@@ -395,7 +395,7 @@ export default function DashboardTab({ active = true }: { active?: boolean }) {
                           </button>
                         </span>
                       </th>
-                      <th className="px-2 py-1.5 font-medium">
+                      <th className="px-2 py-2 font-semibold">
                         <span className="inline-flex items-center gap-1">
                           AI分析
                           <button
@@ -407,7 +407,7 @@ export default function DashboardTab({ active = true }: { active?: boolean }) {
                           </button>
                         </span>
                       </th>
-                      <th className="px-2 py-1.5 font-medium">
+                      <th className="px-2 py-2 font-semibold">
                         <span className="inline-flex items-center gap-1">
                           推送
                           <button
@@ -419,7 +419,7 @@ export default function DashboardTab({ active = true }: { active?: boolean }) {
                           </button>
                         </span>
                       </th>
-                      <th className="px-2 py-1.5 font-medium">
+                      <th className="px-2 py-2 font-semibold">
                         <span className="inline-flex items-center gap-1">
                           未命中
                           <button
@@ -431,7 +431,7 @@ export default function DashboardTab({ active = true }: { active?: boolean }) {
                           </button>
                         </span>
                       </th>
-                      <th className="px-2 py-1.5 font-medium">
+                      <th className="px-2 py-2 font-semibold">
                         <span className="inline-flex items-center gap-1">
                           重复
                           <button
@@ -443,7 +443,7 @@ export default function DashboardTab({ active = true }: { active?: boolean }) {
                           </button>
                         </span>
                       </th>
-                      <th className="px-2 py-1.5 font-medium">
+                      <th className="px-2 py-2 font-semibold">
                         <span className="inline-flex items-center gap-1">
                           软文
                           <button
@@ -455,7 +455,7 @@ export default function DashboardTab({ active = true }: { active?: boolean }) {
                           </button>
                         </span>
                       </th>
-                      <th className="px-2 py-1.5 font-medium">
+                      <th className="px-2 py-2 font-semibold">
                         <span className="inline-flex items-center gap-1">
                           状态
                           <button
@@ -475,36 +475,36 @@ export default function DashboardTab({ active = true }: { active?: boolean }) {
                         key={source.id}
                         className="border-b last:border-0 hover:bg-muted/50"
                       >
-                        <td className="max-w-[220px] px-2 py-1.5">
+                        <td className="max-w-[220px] px-2 py-2">
                           <div className="truncate font-medium" title={source.name}>{source.name}</div>
                         </td>
-                        <td className="px-2 py-1.5 tabular-nums">{formatNumber(source.found)}</td>
-                        <td className="px-2 py-1.5 tabular-nums">{formatNumber(source.totalArticles)}</td>
-                        <td className={`px-2 py-1.5 font-medium tabular-nums ${scoreColor(source.avgScore)}`}>{source.analyzed ? source.avgScore : '—'}</td>
-                        <td className="px-2 py-1.5 tabular-nums">{formatNumber(source.ingested)}</td>
-                        <td className="px-2 py-1.5 tabular-nums">{formatNumber(source.processed)}</td>
-                        <td className="px-2 py-1.5 tabular-nums">{formatNumber(source.analyzed)}</td>
-                        <td className="px-2 py-1.5 tabular-nums"><span className="font-medium">{formatNumber(source.pushed)}</span><span className={`ml-1 text-[10px] ${rateColor(source.pushRate)}`}>{formatPercent(source.pushRate)}</span></td>
-                        <td className="px-2 py-1.5 tabular-nums"><span className="font-medium">{formatNumber(source.unmatched)}</span><span className={`ml-1 text-[10px] ${rateColor(source.unmatchedRate, true)}`}>{formatPercent(source.unmatchedRate)}</span></td>
-                        <td className="px-2 py-1.5 tabular-nums"><span className="font-medium">{formatNumber(source.duplicates)}</span><span className={`ml-1 text-[10px] ${rateColor(source.duplicateRate, true)}`}>{formatPercent(source.duplicateRate)}</span></td>
-                        <td className="px-2 py-1.5 tabular-nums"><span className="font-medium">{formatNumber(source.ads)}</span><span className={`ml-1 text-[10px] ${rateColor(source.adRate, true)}`}>{formatPercent(source.adRate)}</span></td>
-                        <td className="px-2 py-1.5"><Badge variant={source.status === 'breaker' ? 'destructive' : 'secondary'} className="px-1.5 py-0 text-[10px]">{statusLabel(source.status, source.enabled)}</Badge></td>
+                        <td className="px-2 py-2 tabular-nums">{formatNumber(source.found)}</td>
+                        <td className="px-2 py-2 tabular-nums">{formatNumber(source.totalArticles)}</td>
+                        <td className={`px-2 py-2 font-medium tabular-nums ${scoreColor(source.avgScore)}`}>{source.analyzed ? source.avgScore : '—'}</td>
+                        <td className="px-2 py-2 tabular-nums">{formatNumber(source.ingested)}</td>
+                        <td className="px-2 py-2 tabular-nums">{formatNumber(source.processed)}</td>
+                        <td className="px-2 py-2 tabular-nums">{formatNumber(source.analyzed)}</td>
+                        <td className="px-2 py-2 tabular-nums"><span className="font-medium">{formatNumber(source.pushed)}</span><span className={`ml-1 text-[10px] ${rateColor(source.pushRate)}`}>{formatPercent(source.pushRate)}</span></td>
+                        <td className="px-2 py-2 tabular-nums"><span className="font-medium">{formatNumber(source.unmatched)}</span><span className={`ml-1 text-[10px] ${rateColor(source.unmatchedRate, true)}`}>{formatPercent(source.unmatchedRate)}</span></td>
+                        <td className="px-2 py-2 tabular-nums"><span className="font-medium">{formatNumber(source.duplicates)}</span><span className={`ml-1 text-[10px] ${rateColor(source.duplicateRate, true)}`}>{formatPercent(source.duplicateRate)}</span></td>
+                        <td className="px-2 py-2 tabular-nums"><span className="font-medium">{formatNumber(source.ads)}</span><span className={`ml-1 text-[10px] ${rateColor(source.adRate, true)}`}>{formatPercent(source.adRate)}</span></td>
+                        <td className="px-2 py-2"><Badge variant="outline" className={`px-2 py-0.5 text-[11px] ${source.status === 'breaker' ? 'border-red-200 bg-red-50 text-red-700' : source.status === 'warning' ? 'border-amber-200 bg-amber-50 text-amber-800' : !source.enabled ? 'border-border bg-muted text-muted-foreground' : 'border-emerald-200 bg-emerald-50 text-emerald-700'}`}>{statusLabel(source.status, source.enabled)}</Badge></td>
                       </tr>
                     ))}
-                    <tr className="border-t-2 bg-muted/30 font-medium">
-                      <td className="px-2 py-1.5">
-                        <span>汇总</span><span className="ml-2 text-[10px] font-normal text-muted-foreground">全部 {formatNumber(summary.sourceCount)} 个数据源</span>
+                    <tr className="border-t border-border bg-muted/40 font-medium">
+                      <td className="px-2 py-2">
+                        <span>汇总</span><span className="ml-2 text-[11px] font-normal text-muted-foreground">全部 {formatNumber(summary.sourceCount)} 个数据源</span>
                       </td>
-                      <td className="px-2 py-1.5 tabular-nums">{formatNumber(summary.found)}</td>
-                      <td className="px-2 py-1.5 tabular-nums">{formatNumber(summary.totalArticles)}</td>
-                      <td className={`px-2 py-1.5 tabular-nums ${scoreColor(summary.avgScore)}`}>{summary.analyzed ? summary.avgScore : '—'}</td>
-                      <td className="px-2 py-1.5 tabular-nums">{formatNumber(summary.ingested)}</td>
-                      <td className="px-2 py-1.5 tabular-nums">{formatNumber(summary.processed)}</td>
-                      <td className="px-2 py-1.5 tabular-nums">{formatNumber(summary.analyzed)}</td>
-                      <td className="px-2 py-1.5 tabular-nums"><span className="font-medium">{formatNumber(summary.pushed)}</span><span className={`ml-1 text-[10px] ${rateColor(summary.pushRate)}`}>{formatPercent(summary.pushRate)}</span></td>
-                      <td className="px-2 py-1.5 tabular-nums"><span className="font-medium">{formatNumber(summary.unmatched)}</span><span className={`ml-1 text-[10px] ${rateColor(summary.unmatchedRate, true)}`}>{formatPercent(summary.unmatchedRate)}</span></td>
-                      <td className="px-2 py-1.5 tabular-nums"><span className="font-medium">{formatNumber(summary.duplicates)}</span><span className={`ml-1 text-[10px] ${rateColor(summary.duplicateRate, true)}`}>{formatPercent(summary.duplicateRate)}</span></td>
-                      <td className="px-2 py-1.5 tabular-nums"><span className="font-medium">{formatNumber(summary.ads)}</span><span className={`ml-1 text-[10px] ${rateColor(summary.adRate, true)}`}>{formatPercent(summary.adRate)}</span></td>
+                      <td className="px-2 py-2 tabular-nums">{formatNumber(summary.found)}</td>
+                      <td className="px-2 py-2 tabular-nums">{formatNumber(summary.totalArticles)}</td>
+                      <td className={`px-2 py-2 tabular-nums ${scoreColor(summary.avgScore)}`}>{summary.analyzed ? summary.avgScore : '—'}</td>
+                      <td className="px-2 py-2 tabular-nums">{formatNumber(summary.ingested)}</td>
+                      <td className="px-2 py-2 tabular-nums">{formatNumber(summary.processed)}</td>
+                      <td className="px-2 py-2 tabular-nums">{formatNumber(summary.analyzed)}</td>
+                      <td className="px-2 py-2 tabular-nums"><span className="font-medium">{formatNumber(summary.pushed)}</span><span className={`ml-1 text-[10px] ${rateColor(summary.pushRate)}`}>{formatPercent(summary.pushRate)}</span></td>
+                      <td className="px-2 py-2 tabular-nums"><span className="font-medium">{formatNumber(summary.unmatched)}</span><span className={`ml-1 text-[10px] ${rateColor(summary.unmatchedRate, true)}`}>{formatPercent(summary.unmatchedRate)}</span></td>
+                      <td className="px-2 py-2 tabular-nums"><span className="font-medium">{formatNumber(summary.duplicates)}</span><span className={`ml-1 text-[10px] ${rateColor(summary.duplicateRate, true)}`}>{formatPercent(summary.duplicateRate)}</span></td>
+                      <td className="px-2 py-2 tabular-nums"><span className="font-medium">{formatNumber(summary.ads)}</span><span className={`ml-1 text-[10px] ${rateColor(summary.adRate, true)}`}>{formatPercent(summary.adRate)}</span></td>
                       <td className="px-2 py-1.5 text-muted-foreground">—</td>
                     </tr>
                   </tbody>
@@ -516,7 +516,7 @@ export default function DashboardTab({ active = true }: { active?: boolean }) {
 
           <AiInvocationCard stats={analytics.ai} />
 
-          <div className="grid min-w-0 items-start gap-1 xl:grid-cols-2">
+          <div className="grid min-w-0 items-start gap-3 xl:grid-cols-2">
             <CrawlTimeCard
               records={analytics.crawlRecords}
               pagination={analytics.crawlPagination}
@@ -531,7 +531,7 @@ export default function DashboardTab({ active = true }: { active?: boolean }) {
 
             <PushLogPanel active={active} refreshToken={refreshToken} startAt={analytics.startAt} endAt={analytics.endAt} />
 
-            <div className="grid min-w-0 max-w-full grid-cols-1 gap-1 sm:grid-cols-3 xl:col-span-2">
+            <div className="grid min-w-0 max-w-full grid-cols-1 gap-3 sm:grid-cols-3 xl:col-span-2">
               <DailyNewArticlesCard articles={analytics.dailyNewArticles} />
               <DailyPublicArticlesCard articles={analytics.dailyNewArticles} />
               <DailyPushedArticlesCard articles={analytics.dailyNewArticles} />
@@ -539,11 +539,44 @@ export default function DashboardTab({ active = true }: { active?: boolean }) {
 
           </div>
 
-          <Card><CardContent className="p-2"><div className="mb-1 flex items-center gap-2"><span className="text-sm font-medium">人工反馈建议</span>{suggestions.length > 0 && <Badge variant="secondary" className="rounded-none text-[10px]">需确认 {suggestions.length}{suggestions.length > 5 ? '（下方显示前 5 条）' : ''}</Badge>}<Button size="sm" variant="ghost" className="ml-auto h-6 rounded-none px-2 text-[11px]" disabled={generatingSuggestions} onClick={() => void handleGenerateSuggestions()}>{generatingSuggestions ? '生成中…' : '生成建议'}</Button></div>{suggestions.length > 0 ? <div className="divide-y border-t">{suggestions.slice(0, 5).map((item) => <div key={item.id} className="py-1.5"><div className="flex items-center gap-2"><span className="text-xs font-medium">{item.title}</span><span className="ml-auto text-[10px] text-muted-foreground">{new Date(item.createdAt).toLocaleDateString('zh-CN')}</span></div><p className="mt-0.5 text-[11px] text-muted-foreground">{item.detail}</p><div className="mt-1 flex gap-1"><Button size="sm" className="h-6 rounded-none px-2 text-[11px]" onClick={() => void handleSuggestion(item.id, 'apply')}>确认应用</Button><Button size="sm" variant="ghost" className="h-6 rounded-none px-2 text-[11px]" onClick={() => void handleSuggestion(item.id, 'dismiss')}>忽略</Button></div></div>)}</div> : <p className="border-t pt-1.5 text-[11px] text-muted-foreground">默认不自动分析人工修正记录，点击“生成建议”后才会检查。</p>}</CardContent></Card>
+          <Card>
+            <CardContent className="p-4">
+              <div className="mb-2 flex items-center gap-2">
+                <span className="text-sm font-semibold">人工反馈建议</span>
+                {suggestions.length > 0 && (
+                  <Badge variant="secondary" className="text-[11px]">
+                    需确认 {suggestions.length}{suggestions.length > 5 ? '（显示前 5 条）' : ''}
+                  </Badge>
+                )}
+                <Button size="sm" variant="ghost" className="ml-auto h-7 px-2.5 text-xs" disabled={generatingSuggestions} onClick={() => void handleGenerateSuggestions()}>
+                  {generatingSuggestions ? '生成中…' : '生成建议'}
+                </Button>
+              </div>
+              {suggestions.length > 0 ? (
+                <div className="divide-y divide-border/70 border-t border-border">
+                  {suggestions.slice(0, 5).map((item) => (
+                    <div key={item.id} className="py-2.5">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-medium">{item.title}</span>
+                        <span className="ml-auto text-[11px] text-muted-foreground">{new Date(item.createdAt).toLocaleDateString('zh-CN')}</span>
+                      </div>
+                      <p className="mt-1 text-xs leading-5 text-muted-foreground">{item.detail}</p>
+                      <div className="mt-2 flex gap-1.5">
+                        <Button size="sm" className="h-7 px-2.5 text-xs" onClick={() => void handleSuggestion(item.id, 'apply')}>确认应用</Button>
+                        <Button size="sm" variant="ghost" className="h-7 px-2.5 text-xs" onClick={() => void handleSuggestion(item.id, 'dismiss')}>忽略</Button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="border-t border-border pt-2 text-xs text-muted-foreground">点击「生成建议」后检查人工修正记录。</p>
+              )}
+            </CardContent>
+          </Card>
 
           {tooltipInfo && SOURCE_FIELD_HELP[tooltipInfo.field] && (
             <div
-              className="fixed z-50 w-64 rounded-md border bg-popover p-2.5 text-[10px] text-popover-foreground shadow-lg"
+              className="fixed z-50 w-64 rounded-lg border border-border bg-popover p-3 text-[11px] leading-4 text-popover-foreground shadow-lg"
               style={{
                 left: Math.max(8, Math.min(tooltipInfo.x + 12, (typeof window !== 'undefined' ? window.innerWidth : 0) - 272)),
                 top: Math.max(8, Math.min(tooltipInfo.y + 8, (typeof window !== 'undefined' ? window.innerHeight : 0) - 120)),
@@ -555,11 +588,6 @@ export default function DashboardTab({ active = true }: { active?: boolean }) {
             </div>
           )}
       </section>
-
-      <div className="flex items-center gap-1.5 border bg-background px-2 py-1 text-[10px] text-muted-foreground">
-        <HelpCircle className="h-3 w-3 shrink-0" />
-        <span>后台访问已授权：使用 HttpOnly Cookie 保存临时会话，API Token 不写入浏览器 localStorage。</span>
-      </div>
 
     </div>
   )

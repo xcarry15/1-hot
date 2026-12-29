@@ -287,19 +287,19 @@ export function SourceManagement() {
   return (
     <div className="flex flex-col h-full">
       {/* Top Bar */}
-      <div className="space-y-1.5 border-b p-2">
+      <div className="border-b border-border bg-card px-3 py-2.5 sm:px-4">
         <div className="flex flex-wrap items-center gap-2">
           <Input
-            placeholder="搜索来源名称 / URL"
+            placeholder="搜索名称或 URL"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="h-7 w-40 text-xs"
+            className="h-8 w-44 text-xs"
           />
           <Select value={statusFilter} onValueChange={setStatusFilter}>
-            <SelectTrigger className="h-7 w-[88px] text-xs">
+            <SelectTrigger className="h-8 w-[96px] text-xs">
               <SelectValue placeholder="状态" />
             </SelectTrigger>
-            <SelectContent className="rounded-none shadow-sm">
+            <SelectContent>
               <SelectItem value="all">全部</SelectItem>
               <SelectItem value="normal">正常</SelectItem>
               <SelectItem value="warning">警告</SelectItem>
@@ -307,7 +307,7 @@ export function SourceManagement() {
               <SelectItem value="disabled">禁用</SelectItem>
             </SelectContent>
           </Select>
-          <Button size="sm" onClick={openAddDialog} className="h-7 gap-1 px-2.5 text-xs">
+          <Button size="sm" onClick={openAddDialog} className="h-8 gap-1.5 px-3 text-xs">
             <Plus className="h-3.5 w-3.5" />
             添加
           </Button>
@@ -316,7 +316,7 @@ export function SourceManagement() {
             variant="outline"
             onClick={() => setBatchToggleTarget(true)}
             disabled={batchToggling || sources.length === 0 || sources.every(s => s.enabled)}
-            className="h-7 gap-1 px-2 text-xs"
+            className="h-8 gap-1.5 px-2.5 text-xs"
             title="开启所有数据源"
           >
             {batchToggling && batchToggleTarget === true ? <Loader2 className="h-3 w-3 animate-spin" /> : <Power className="h-3 w-3" />}
@@ -327,7 +327,7 @@ export function SourceManagement() {
             variant="outline"
             onClick={() => setBatchToggleTarget(false)}
             disabled={batchToggling || sources.length === 0 || sources.every(s => !s.enabled)}
-            className="h-7 gap-1 px-2 text-xs"
+            className="h-8 gap-1.5 px-2.5 text-xs"
             title="停用所有数据源"
           >
             {batchToggling && batchToggleTarget === false ? <Loader2 className="h-3 w-3 animate-spin" /> : <PowerOff className="h-3 w-3" />}
@@ -337,9 +337,9 @@ export function SourceManagement() {
       </div>
 
       {loadError && sources.length > 0 && (
-        <div role="alert" className="flex items-center justify-between gap-2 border-b border-amber-200 bg-amber-50 px-2 py-1.5 text-xs text-amber-800">
-          <span>数据源刷新失败，当前显示上次成功读取的结果。</span>
-          <Button size="sm" variant="outline" onClick={() => void loadSources()} disabled={loading} className="h-6 shrink-0 px-2 text-[11px]">
+        <div role="alert" className="flex items-center justify-between gap-2 border-b border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+          <span>刷新失败，当前显示上次结果。</span>
+          <Button size="sm" variant="outline" onClick={() => void loadSources()} disabled={loading} className="h-7 shrink-0 px-2.5 text-xs">
             {loading ? <Loader2 className="mr-1 h-3 w-3 animate-spin" /> : null}
             重试
           </Button>
@@ -363,9 +363,9 @@ export function SourceManagement() {
             <EmptyData message="暂无数据源" />
           )
         ) : (
-          <div className="space-y-px p-2">
+          <div className="space-y-2 p-3 sm:p-4">
             {filteredSources.map((source) => (
-              <div key={source.id} className="flex flex-wrap items-center gap-2 border px-2 py-1 text-xs">
+              <div key={source.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-card px-3 py-2.5 text-xs transition-colors hover:border-border-strong">
                 <button
                   className="shrink-0"
                   onClick={() => setExpandedErrors(expandedErrors === source.id ? null : source.id)}
@@ -380,15 +380,15 @@ export function SourceManagement() {
                 {/* Name & Type */}
                 <div className="flex min-w-0 flex-1 items-center gap-1.5">
                   <span className="font-medium truncate">{source.name}</span>
-                  <Badge variant="outline" className="text-[10px] px-1 py-0 h-4 shrink-0">{TYPE_LABELS[source.type] ?? source.type}</Badge>
+                  <Badge variant="outline" className="h-5 shrink-0 px-1.5 py-0 text-[11px] text-muted-foreground">{TYPE_LABELS[source.type] ?? source.type}</Badge>
                 </div>
 
                 {/* Stats */}
-                <div className="hidden shrink-0 items-center gap-2 text-muted-foreground lg:flex">
+                <div className="hidden shrink-0 items-center gap-2 text-[11px] text-muted-foreground md:flex">
                   <span>{source.articleCount}篇</span>
                   <span>{formatRelativeTime(source.lastFetchedAt)}</span>
                   {source.consecutiveFailures > 0 && (
-                    <span className="text-red-500">{source.consecutiveFailures}次失败</span>
+                    <span className="text-red-600">{source.consecutiveFailures} 次失败</span>
                   )}
                 </div>
 
@@ -396,7 +396,7 @@ export function SourceManagement() {
                   checked={source.enabled}
                   onCheckedChange={() => handleToggleEnabled(source)}
                   aria-label={`${source.name} 启用状态`}
-                  className="scale-75"
+                  className="origin-center scale-90"
                 />
 
                 {/* Actions */}
@@ -404,7 +404,7 @@ export function SourceManagement() {
                   <Button
                     size="sm"
                     variant="ghost"
-                    className="h-6 w-6 p-0"
+                    className="h-7 w-7 p-0"
                     onClick={() => {
                       setFormType(source.type)
                       setFormUrl(source.url)
@@ -423,7 +423,7 @@ export function SourceManagement() {
                     <Button
                       size="sm"
                       variant="ghost"
-                      className="h-6 w-6 p-0"
+                      className="h-7 w-7 p-0"
                       onClick={() => handleRetry(source.id)}
                       disabled={retrying === source.id}
                       title="立即重试"
@@ -434,7 +434,7 @@ export function SourceManagement() {
                   <Button
                     size="sm"
                     variant="ghost"
-                    className="h-6 w-6 p-0"
+                    className="h-7 w-7 p-0"
                     onClick={() => openEditDialog(source)}
                     title="编辑"
                   >
@@ -443,7 +443,7 @@ export function SourceManagement() {
                   <Button
                     size="sm"
                     variant="ghost"
-                    className="h-6 w-6 p-0 text-destructive hover:text-destructive"
+                    className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive"
                     onClick={() => setDeleteSource(source)}
                     title="删除"
                   >
@@ -454,17 +454,17 @@ export function SourceManagement() {
                 {/* Expanded Errors */}
                 {expandedErrors === source.id && (
                   source.recentErrors.length > 0 ? (
-                    <div className="w-full space-y-0.5 border-t pl-6 pt-1.5">
+                    <div className="w-full space-y-1 border-t border-border pl-5 pt-2">
                       {source.recentErrors.map((err, i) => (
-                        <div key={i} className="text-[10px] text-red-500 flex items-start gap-1">
-                          <XCircle className="h-2.5 w-2.5 shrink-0 mt-0.5" />
+                        <div key={i} className="flex items-start gap-1.5 text-xs text-red-600">
+                          <XCircle className="mt-0.5 h-3 w-3 shrink-0" />
                           <span className="truncate flex-1">{err.message}</span>
                           <span className="text-muted-foreground shrink-0">{formatRelativeTime(err.time)}</span>
                         </div>
                       ))}
                     </div>
                   ) : (
-                    <div className="w-full border-t pl-6 pt-1.5 text-[10px] text-muted-foreground">该来源暂无错误记录</div>
+                    <div className="w-full border-t border-border pl-5 pt-2 text-xs text-muted-foreground">暂无错误记录</div>
                   )
                 )}
               </div>
@@ -481,18 +481,18 @@ export function SourceManagement() {
             <DialogDescription className="sr-only">{editSource ? '编辑数据源配置' : '添加新的数据源'}</DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <Label className="text-sm">名称 *</Label>
-                <Input value={formName} onChange={(e) => setFormName(e.target.value)} className="h-8 text-xs" placeholder="数据源名称" />
+                <Label className="text-xs">名称 *</Label>
+                <Input value={formName} onChange={(e) => setFormName(e.target.value)} className="h-9 text-xs" placeholder="数据源名称" />
               </div>
               <div className="space-y-1.5">
-                <Label className="text-sm">类型</Label>
+                <Label className="text-xs">类型</Label>
                 <Select value={formType} onValueChange={setFormType}>
-                  <SelectTrigger className="h-8 text-xs">
+                  <SelectTrigger className="h-9 text-xs">
                     <SelectValue />
                   </SelectTrigger>
-                  <SelectContent className="rounded-none shadow-sm">
+                  <SelectContent>
                     <SelectItem value="html">HTML</SelectItem>
                     <SelectItem value="rss">RSS</SelectItem>
                     <SelectItem value="websearch">网页搜索</SelectItem>
@@ -502,29 +502,27 @@ export function SourceManagement() {
               </div>
             </div>
             <div className="space-y-1.5">
-              <Label className="text-sm">URL *</Label>
-              <Input value={formUrl} onChange={(e) => setFormUrl(e.target.value)} className="h-8 text-xs" placeholder="https://..." />
+              <Label className="text-xs">URL *</Label>
+              <Input value={formUrl} onChange={(e) => setFormUrl(e.target.value)} className="h-9 text-xs" placeholder="https://..." />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-sm">解析配置 (JSON)</Label>
+              <Label className="text-xs">解析配置（JSON）</Label>
               <Textarea
                 value={formParserConfig}
                 onChange={(e) => setFormParserConfigs((current) => ({ ...current, [formType]: e.target.value }))}
-                className="text-sm font-mono min-h-[120px]"
+                className="min-h-[140px] font-mono text-xs"
                 placeholder="{}"
               />
             </div>
             <div className="flex items-center gap-2">
               <Switch checked={formEnabled} onCheckedChange={setFormEnabled} />
-              <Label className="text-sm">启用</Label>
-              <span className="text-xs text-muted-foreground ml-auto">
-                全局抓取间隔在「设置 → 推送」中配置
-              </span>
+              <Label className="text-xs">启用</Label>
+              <span className="ml-auto text-[11px] text-muted-foreground">抓取间隔在「源管理 → 抓取配置」设置</span>
             </div>
 
             {/* Test Result */}
             {testResult && (
-              <div className={`border p-3 ${testResult.success ? 'border-emerald-200 bg-emerald-50' : 'border-red-200 bg-red-50'}`}>
+              <div className={`rounded-lg border p-3 ${testResult.success ? 'border-emerald-200 bg-emerald-50' : 'border-red-200 bg-red-50'}`}>
                 <div className="flex items-center gap-1.5 text-sm font-medium mb-2">
                   {testResult.success ? (
                     <><CheckCircle2 className="h-4 w-4 text-emerald-600" /> 测试成功 - {testResult.items.length} 条结果</>
@@ -547,6 +545,7 @@ export function SourceManagement() {
             )}
           </div>
           <DialogFooter className="gap-2">
+            <Button type="button" size="sm" variant="outline" onClick={() => setShowAddDialog(false)} disabled={saving || testing}>取消</Button>
             <Button size="sm" variant="outline" onClick={handleTest} disabled={testing || saving} className="gap-1.5">
               {testing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />}
               测试抓取
@@ -568,7 +567,7 @@ export function SourceManagement() {
           </DialogHeader>
           <div className="space-y-3">
             <div className="space-y-1.5">
-              <Label className="text-sm">URL</Label>
+              <Label className="text-xs">URL</Label>
               <Input value={formUrl} onChange={(e) => setFormUrl(e.target.value)} className="h-8 text-xs" />
             </div>
             <Button size="sm" onClick={async () => {
@@ -617,8 +616,8 @@ export function SourceManagement() {
             </AlertDialogTitle>
             <AlertDialogDescription className="text-sm">
               {batchToggleTarget
-                ? `将开启所有数据源（共 ${sources.length} 个），已停用的源也会被重新启用。确定继续吗？`
-                : `将停用所有数据源（共 ${sources.length} 个），停用后将停止定时抓取。确定继续吗？`
+                ? `将开启全部 ${sources.length} 个数据源，包括已停用的来源。`
+                : `将停用全部 ${sources.length} 个数据源，定时抓取会停止。`
               }
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -638,9 +637,9 @@ export function SourceManagement() {
       <AlertDialog open={!!deleteSource} onOpenChange={() => setDeleteSource(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle className="text-base">确认删除</AlertDialogTitle>
+            <AlertDialogTitle className="text-base">删除数据源？</AlertDialogTitle>
             <AlertDialogDescription className="text-sm">
-              确定要删除数据源 &quot;{deleteSource?.name}&quot; 吗？此操作不可恢复。
+              将删除「{deleteSource?.name}」，文章不会被一并删除，但该来源无法恢复。
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

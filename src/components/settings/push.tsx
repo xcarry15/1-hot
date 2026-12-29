@@ -136,10 +136,10 @@ export default function PushTab({ settings, setSettings, sensitiveStatus, onRetr
   }, [settings.push_min_relevance, settings.push_min_score, settings.push_mode])
 
   return (
-    <div className="space-y-2 pt-2">
+    <div className="space-y-4">
       {/* 飞书推送配置 */}
       <Card className="py-0">
-        <CardContent className="space-y-2.5 p-3">
+        <CardContent className="space-y-4 p-4">
           <div className="flex items-center gap-2 border-b pb-2">
             <Send className="h-4 w-4 text-muted-foreground" />
             <span className="text-sm font-semibold">飞书推送配置</span>
@@ -147,56 +147,56 @@ export default function PushTab({ settings, setSettings, sensitiveStatus, onRetr
 
           {/* ── Webhook URL 列表 ── */}
           <div className="space-y-1.5">
-            <Label className="text-xs">Webhook URL</Label>
-            <p className="text-xs text-muted-foreground">支持配置多个 Webhook URL，推送时依次发送。可添加备注区分不同飞书群。</p>
+            <Label className="text-xs">Webhook 地址</Label>
+            <p className="text-xs text-muted-foreground">可配置多个地址，按顺序发送；备注用于区分群聊。</p>
 
             {sensitiveStatus !== 'ready' && (
-              <div className="flex items-center justify-between gap-2 border border-amber-300 bg-amber-50 px-2 py-1.5 text-xs text-amber-800">
-                <span>{sensitiveStatus === 'error' ? 'Webhook 配置读取失败，已锁定编辑，避免覆盖已有密钥。' : '正在安全读取 Webhook 配置，暂不可编辑。'}</span>
+              <div className="flex items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                <span>{sensitiveStatus === 'error' ? '配置读取失败，为保护已有地址已锁定编辑。' : '正在读取已保存的配置…'}</span>
                 {sensitiveStatus === 'error' && (
-                  <Button type="button" size="sm" variant="outline" className="h-6 shrink-0 px-2 text-[11px]" onClick={onRetrySensitive}>
+                  <Button type="button" size="sm" variant="outline" className="h-7 shrink-0 px-2.5 text-xs" onClick={onRetrySensitive}>
                     重试
                   </Button>
                 )}
               </div>
             )}
 
-            <div className="mt-1.5 space-y-1">
+            <div className="mt-2 space-y-2">
               {webhooks.length === 0 && (
-                <div className="border border-dashed py-3 text-center text-xs text-muted-foreground">
-                  暂未配置 Webhook，点击下方按钮添加
+                <div className="rounded-lg border border-dashed border-border-strong bg-muted/20 py-4 text-center text-xs text-muted-foreground">
+                  还没有 Webhook，点击下方添加
                 </div>
               )}
 
               {webhooks.map((webhook, index) => {
                 const ts = testStates[index]
                 return (
-                  <div key={index} className={`flex flex-wrap items-center gap-1.5 border p-1.5 ${webhook.enabled ? '' : 'opacity-50 bg-muted/20'}`}>
+                  <div key={index} className={`flex flex-wrap items-center gap-2 rounded-lg border border-border p-2 ${webhook.enabled ? 'bg-card' : 'bg-muted/30 opacity-60'}`}>
                     <Switch
                       checked={webhook.enabled}
                       onCheckedChange={(checked) => updateWebhook(index, 'enabled', checked)}
                       disabled={sensitiveStatus !== 'ready'}
                       aria-label={webhook.enabled ? '禁用此 Webhook' : '启用此 Webhook'}
-                      className="scale-75 origin-center shrink-0"
+                      className="origin-center scale-90 shrink-0"
                     />
                     <Input
                       value={webhook.url}
                       onChange={(e) => updateWebhook(index, 'url', e.target.value)}
                       disabled={sensitiveStatus !== 'ready'}
-                      className="h-8 text-xs flex-1 font-mono"
+                      className="h-8 min-w-[220px] flex-1 font-mono text-xs"
                       placeholder="https://open.feishu.cn/open-apis/bot/v2/hook/..."
                     />
                     <Input
                       value={webhook.remark}
                       onChange={(e) => updateWebhook(index, 'remark', e.target.value)}
                       disabled={sensitiveStatus !== 'ready'}
-                      className="h-8 text-xs w-20 shrink-0"
+                      className="h-8 w-24 shrink-0 text-xs"
                       placeholder="备注"
                     />
                     <Button
                       size="sm"
                       variant="ghost"
-                      className="h-8 px-2 shrink-0"
+                      className="h-8 shrink-0 px-2"
                       disabled={sensitiveStatus !== 'ready' || ts?.testing || !webhook.url.trim()}
                       onClick={() => testWebhook(index, webhook.url)}
                     >
@@ -205,7 +205,7 @@ export default function PushTab({ settings, setSettings, sensitiveStatus, onRetr
                     <Button
                       size="sm"
                       variant="ghost"
-                      className="h-8 px-1.5 shrink-0 text-muted-foreground hover:text-destructive"
+                      className="h-8 shrink-0 px-2 text-muted-foreground hover:text-destructive"
                       disabled={sensitiveStatus !== 'ready' || anyTesting}
                       onClick={() => removeWebhook(index)}
                     >
@@ -224,7 +224,7 @@ export default function PushTab({ settings, setSettings, sensitiveStatus, onRetr
             <Button
               size="sm"
               variant="outline"
-              className="h-7 gap-1.5 px-2.5 text-xs"
+              className="h-8 gap-1.5 px-3 text-xs"
               disabled={sensitiveStatus !== 'ready' || webhooks.length >= WEBHOOK_MAX_COUNT || anyTesting}
               onClick={addWebhook}
             >
@@ -243,15 +243,15 @@ export default function PushTab({ settings, setSettings, sensitiveStatus, onRetr
             >
               <div className="flex items-center gap-1.5">
                 <RadioGroupItem value="realtime" id="realtime" />
-                <Label htmlFor="realtime" className="text-xs font-normal">实时推送</Label>
+                <Label htmlFor="realtime" className="cursor-pointer text-xs font-normal">实时推送</Label>
               </div>
               <div className="flex items-center gap-1.5">
                 <RadioGroupItem value="batch" id="batch" />
-                <Label htmlFor="batch" className="text-xs font-normal">批量推送</Label>
+                <Label htmlFor="batch" className="cursor-pointer text-xs font-normal">批量推送</Label>
               </div>
               <div className="flex items-center gap-1.5">
                 <RadioGroupItem value="off" id="off" />
-                <Label htmlFor="off" className="text-xs font-normal">关闭</Label>
+                <Label htmlFor="off" className="cursor-pointer text-xs font-normal">关闭</Label>
               </div>
             </RadioGroup>
           </div>
@@ -270,7 +270,7 @@ export default function PushTab({ settings, setSettings, sensitiveStatus, onRetr
                       placeholder="cron:0 9 * * *"
                       aria-label="推送 cron 表达式"
                     />
-                    <p className="text-[11px] text-muted-foreground">当前为 cron 表达式；如需改回固定时间，请直接填写 HH:mm（如 09:00）。</p>
+                    <p className="text-[11px] text-muted-foreground">当前使用 cron；改回固定时间请填 HH:mm（如 09:00）。</p>
                   </>
                 ) : (
                   <Input
@@ -284,8 +284,8 @@ export default function PushTab({ settings, setSettings, sensitiveStatus, onRetr
             ) : (
               <div className="space-y-1.5">
                 <Label className="text-xs">推送时间</Label>
-                <div className="flex h-8 items-center border border-dashed bg-muted/30 px-3 text-xs text-muted-foreground">
-                  {settings.push_mode === 'realtime' ? '实时推送：每轮抓取分析完成后立即推送' : '已关闭推送'}
+                <div className="flex h-8 items-center rounded-md border border-dashed border-border bg-muted/30 px-3 text-xs text-muted-foreground">
+                  {settings.push_mode === 'realtime' ? '每轮分析完成后立即推送' : '已关闭推送'}
                 </div>
               </div>
             )}
@@ -313,9 +313,9 @@ export default function PushTab({ settings, setSettings, sensitiveStatus, onRetr
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 border-t pt-2">
-            <Button size="sm" variant="outline" className="h-7 px-2.5 text-xs" disabled={previewing} onClick={() => void previewPush()}>{previewing ? '预览中…' : '预览推送结果'}</Button>
-            {preview && <span className="text-xs text-muted-foreground">当前约 {preview.pushable} 篇符合阈值；{preview.webhookCount} 个 Webhook 可用，预计本轮推送 {preview.willPush} 篇。</span>}
+          <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
+            <Button size="sm" variant="outline" className="h-8 px-3 text-xs" disabled={previewing} onClick={() => void previewPush()}>{previewing ? '预览中…' : '预览推送结果'}</Button>
+            {preview && <span className="text-xs text-muted-foreground">符合阈值 {preview.pushable} 篇 · 可用 Webhook {preview.webhookCount} 个 · 预计本轮推送 {preview.willPush} 篇</span>}
           </div>
 
         </CardContent>

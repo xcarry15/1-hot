@@ -12,10 +12,10 @@ import { CRAWL_LOG_ROW_HOVER_CLASS } from './styles'
 
 // ========== Article Row ==========
 
-const ARTICLE_ROW_CLASS = `group box-border flex w-full max-w-full min-w-0 flex-col gap-0 overflow-hidden px-2 py-0.5 text-[12px] leading-4 ${CRAWL_LOG_ROW_HOVER_CLASS} sm:px-1 sm:min-h-6 sm:flex-row sm:items-center sm:gap-1 sm:whitespace-nowrap`
-const ARTICLE_BADGE_CLASS = 'shrink-0 px-1 text-[11px] font-medium leading-5 text-white'
-const ARTICLE_ACTION_CLASS = 'inline-flex h-5 shrink-0 items-center justify-center border border-black bg-background px-1.5 text-[11px] font-medium leading-5 text-foreground hover:bg-muted'
-const ARTICLE_STEP_LIST_CLASS = 'flex shrink-0 flex-nowrap items-center gap-0.5 overflow-hidden whitespace-nowrap pb-0.5 group-hover:ring-1 group-hover:ring-blue-300 group-hover:ring-offset-1 [&>*]:shrink-0 sm:flex-none sm:overflow-visible sm:pb-0'
+const ARTICLE_ROW_CLASS = `group box-border flex w-full max-w-full min-w-0 flex-col gap-1 overflow-hidden px-3 py-2 text-xs leading-5 ${CRAWL_LOG_ROW_HOVER_CLASS} sm:min-h-8 sm:flex-row sm:items-center sm:gap-1.5 sm:px-3 sm:py-1.5 sm:whitespace-nowrap`
+const ARTICLE_BADGE_CLASS = 'shrink-0 rounded px-1.5 py-0 text-[11px] font-medium leading-5'
+const ARTICLE_ACTION_CLASS = 'inline-flex h-5 shrink-0 items-center justify-center rounded border border-border bg-background px-1.5 text-[11px] font-medium leading-5 text-foreground transition-colors hover:border-border-strong hover:bg-muted'
+const ARTICLE_STEP_LIST_CLASS = 'flex shrink-0 flex-nowrap items-center gap-1 overflow-hidden whitespace-nowrap [&>*]:shrink-0 sm:flex-none sm:overflow-visible'
 
 const PUSH_BLOCK_LABELS = {
   'retry-exhausted': '推送已停止',
@@ -31,7 +31,7 @@ function EventArticleCountBadge({ count }: { count: number }) {
   return (
     <Badge
       variant="secondary"
-      className="h-4 min-w-4 border border-sky-200 bg-sky-50 px-1 text-[10px] font-bold leading-none tabular-nums text-sky-700"
+      className="h-5 min-w-5 border border-sky-200 bg-sky-50 px-1 text-[11px] font-semibold leading-none tabular-nums text-sky-700"
       title={`事件成员 ${count} 篇`}
       aria-label={`事件成员 ${count} 篇`}
     >
@@ -134,7 +134,7 @@ export const ArticleRow = memo(function ArticleRow({
       <div className="order-1 flex w-full min-w-0 max-w-full items-center gap-1 sm:contents">
         {pubDate && (
           <span
-            className="text-[11px] text-muted-foreground/70 shrink-0 tabular-nums font-mono"
+            className="shrink-0 font-mono text-[11px] tabular-nums text-muted-foreground/80"
             title={article.publishedAt || ''}
           >
             {pubDate}
@@ -147,7 +147,7 @@ export const ArticleRow = memo(function ArticleRow({
         )}
         <button
           type="button"
-          className="min-w-0 flex-1 truncate text-left leading-4 text-muted-foreground group-hover:text-foreground"
+          className="min-w-0 flex-1 truncate text-left leading-5 text-foreground/90 transition-colors group-hover:text-foreground"
           title={article.title}
           onClick={handleOpen}
           onMouseEnter={handlePrefetch}
@@ -160,17 +160,17 @@ export const ArticleRow = memo(function ArticleRow({
       <div className="order-2 grid box-border w-full max-w-full min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-1 overflow-hidden sm:contents">
         <div className="order-2 flex min-w-0 items-center gap-0.5 overflow-hidden whitespace-nowrap sm:contents">
         {article.anomalyLabels?.includes('ad') && businessAiSkipLabel !== '软文' && (
-          <span className={`${ARTICLE_BADGE_CLASS} bg-slate-500`} title="业务识别：AI 判定为广告或软文">软文</span>
+          <span className={`${ARTICLE_BADGE_CLASS} bg-slate-100 text-slate-700`} title="业务识别：AI 判定为广告或软文">软文</span>
         )}
         {article.anomalyLabels?.includes('duplicate') && (
-          <span className={`${ARTICLE_BADGE_CLASS} bg-amber-500`} title="业务识别：已归入同一事件，非当前代表文章">重复</span>
+          <span className={`${ARTICLE_BADGE_CLASS} bg-amber-100 text-amber-800`} title="业务识别：已归入同一事件，非当前代表文章">重复</span>
         )}
         {article.anomalyLabels?.includes('low-confidence') && (
-          <span className={`${ARTICLE_BADGE_CLASS} bg-violet-600`} title="AI 对文章分析结论的证据把握不足">低置信</span>
+          <span className={`${ARTICLE_BADGE_CLASS} bg-violet-100 text-violet-700`} title="AI 对文章分析结论的证据把握不足">低置信</span>
         )}
         {article.pushBlockedReason && (
           <>
-            <span className={`${ARTICLE_BADGE_CLASS} bg-amber-600`} title={PUSH_BLOCK_TITLES[article.pushBlockedReason]}>
+            <span className={`${ARTICLE_BADGE_CLASS} bg-amber-100 text-amber-800`} title={PUSH_BLOCK_TITLES[article.pushBlockedReason]}>
               {PUSH_BLOCK_LABELS[article.pushBlockedReason]}
             </span>
             <button
@@ -185,14 +185,14 @@ export const ArticleRow = memo(function ArticleRow({
         )}
         {article.clusterStatus === 'needs_review' && (
           <>
-            <span className={`${ARTICLE_BADGE_CLASS} bg-red-600`}>待复核</span>
+            <span className={`${ARTICLE_BADGE_CLASS} bg-red-100 text-red-700`}>待复核</span>
             <button type="button" onClick={() => onOpenArticlePanel?.(article.id, 'cluster')} className={ARTICLE_ACTION_CLASS}>去聚类复核</button>
           </>
         )}
         {article.technicalState === 'auto_retry' && (
           <>
-            <span className={`${ARTICLE_BADGE_CLASS} bg-red-600`} title="流程失败，正在自动恢复">异常</span>
-            {retryAt && <span className={`${ARTICLE_BADGE_CLASS} bg-blue-600`} title={`将在 ${new Date(retryAt).toLocaleString('zh-CN')} 自动重试`}>自动恢复中</span>}
+            <span className={`${ARTICLE_BADGE_CLASS} bg-red-100 text-red-700`} title="流程失败，正在自动恢复">异常</span>
+            {retryAt && <span className={`${ARTICLE_BADGE_CLASS} bg-blue-100 text-blue-700`} title={`将在 ${new Date(retryAt).toLocaleString('zh-CN')} 自动重试`}>自动恢复中</span>}
             {(activeStages.length > 0 ? activeStages : ['process' as const]).map((stage) => (
               <button
                 key={`ignore-${stage}`}
@@ -209,7 +209,7 @@ export const ArticleRow = memo(function ArticleRow({
         )}
         {article.technicalState === 'manual' && (
           <>
-            <span className={`${ARTICLE_BADGE_CLASS} bg-red-600`}>需人工处理</span>
+            <span className={`${ARTICLE_BADGE_CLASS} bg-red-100 text-red-700`}>需人工处理</span>
             {(activeStages.length > 0 ? activeStages : ['process' as const]).map((stage) => (
               <button
                 key={`ignore-${stage}`}
@@ -226,7 +226,7 @@ export const ArticleRow = memo(function ArticleRow({
         )}
         {ignoredStages.map((stage) => (
           <Fragment key={`ignored-${stage}`}>
-            <span className={`${ARTICLE_BADGE_CLASS} bg-zinc-500`}>已忽略{stageLabels[stage]}</span>
+            <span className={`${ARTICLE_BADGE_CLASS} bg-zinc-100 text-zinc-700`}>已忽略{stageLabels[stage]}</span>
             <button
               type="button"
               onClick={() => onTechnicalStatus?.(article.id, 'restore', stage)}
@@ -239,13 +239,13 @@ export const ArticleRow = memo(function ArticleRow({
           </Fragment>
         ))}
         {technicalReason && article.technicalState !== 'ignored' && (
-          <span className="max-w-[220px] shrink-0 truncate text-[11px] text-destructive" title={technicalReason}>原因：{technicalReason}</span>
+          <span className="max-w-[220px] shrink-0 truncate text-[11px] text-red-700" title={technicalReason}>原因：{technicalReason}</span>
         )}
         {isUnknownPushResult && article.technicalState !== 'ignored' && (
           <button
             type="button"
             onClick={() => onOpenArticle?.(article.id)}
-            className="inline-flex h-5 shrink-0 items-center justify-center border border-amber-500 bg-background px-1.5 text-[11px] font-medium leading-5 text-amber-800 hover:bg-amber-50"
+            className="inline-flex h-5 shrink-0 items-center justify-center rounded border border-amber-300 bg-amber-50 px-1.5 text-[11px] font-medium leading-5 text-amber-800 hover:bg-amber-100"
             title="结果未知不能自动重试；请在文章工作台确认后使用 Event 强制推送"
           >
             去确认推送
@@ -253,7 +253,7 @@ export const ArticleRow = memo(function ArticleRow({
         )}
         {article.technicalState === 'ignored' && ignoredStages.length === 0 && (
           <>
-            <span className={`${ARTICLE_BADGE_CLASS} bg-zinc-500`}>已忽略</span>
+            <span className={`${ARTICLE_BADGE_CLASS} bg-zinc-100 text-zinc-700`}>已忽略</span>
             <button type="button" onClick={() => onTechnicalStatus?.(article.id, 'restore')} disabled={isJobRunning} className={ARTICLE_ACTION_CLASS}>恢复</button>
           </>
         )}
@@ -261,7 +261,7 @@ export const ArticleRow = memo(function ArticleRow({
           <SkipBadge reason={article.skipReason} skipCode={article.skipCode} />
         )}
         {article.technicalState === 'waiting' && (
-          <span className={`${ARTICLE_BADGE_CLASS} bg-slate-600`} title={article.aiRetryAt ? `将在 ${new Date(article.aiRetryAt).toLocaleString('zh-CN')} 自动继续 AI 分析` : '等待 AI 服务恢复'}>AI 等待</span>
+          <span className={`${ARTICLE_BADGE_CLASS} bg-slate-100 text-slate-700`} title={article.aiRetryAt ? `将在 ${new Date(article.aiRetryAt).toLocaleString('zh-CN')} 自动继续 AI 分析` : '等待 AI 服务恢复'}>AI 等待</span>
         )}
         {article.eventArticleCount != null && (
           <span className="hidden sm:inline-flex">
@@ -326,7 +326,7 @@ export const ArticleRow = memo(function ArticleRow({
             title={retryWaiting && article.pushRetryAt ? `推送将在 ${new Date(article.pushRetryAt).toLocaleString('zh-CN')} 自动重试` : article.technicalErrorReasons.push || (article.push === 'failed' ? '点击重试投递' : undefined)}
           />
           </div>
-          <span className="hidden w-20 shrink-0 truncate text-right font-mono text-[11px] tabular-nums text-muted-foreground/50 sm:inline" title={article.lastTime ? new Date(article.lastTime).toLocaleString('zh-CN') : ''}>
+          <span className="hidden w-20 shrink-0 truncate text-right font-mono text-[11px] tabular-nums text-muted-foreground/70 sm:inline" title={article.lastTime ? new Date(article.lastTime).toLocaleString('zh-CN') : ''}>
             {lastTimeLabel}
           </span>
         </div>

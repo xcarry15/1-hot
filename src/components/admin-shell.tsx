@@ -45,8 +45,8 @@ const navItems: NavItem[] = [
   { key: 'settings', label: '设置', icon: Settings },
 ]
 
-const SIDEBAR_ACTION_CLASS = 'flex h-9 w-full items-center gap-2 rounded-md px-2.5 text-xs text-muted-foreground transition-colors duration-150 hover:bg-muted/70 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'
-const MOBILE_NAV_ITEM_CLASS = 'flex h-full flex-1 flex-col items-center justify-center gap-1 transition-colors'
+const SIDEBAR_ACTION_CLASS = 'flex h-9 w-full items-center gap-2 rounded-lg px-3 text-[13px] text-muted-foreground transition-colors duration-150 hover:bg-muted/60 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'
+const MOBILE_NAV_ITEM_CLASS = 'flex h-full flex-1 flex-col items-center justify-center gap-1 rounded-lg transition-colors'
 
 function readInitialTab(): TabKey {
   if (typeof window === 'undefined') return 'crawl-log'
@@ -123,20 +123,22 @@ function AdminContent({ initialTab }: { initialTab: TabKey }) {
   return (
     <div className="flex h-[100dvh] flex-col bg-background">
       <div className="flex min-h-0 flex-1 overflow-hidden">
-        <aside className="hidden w-[180px] shrink-0 flex-col border-r border-border/70 bg-background sm:flex">
-          <div className="flex items-center gap-2 border-b border-border/70 px-3 py-3.5">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-[6px] bg-primary shadow-[0_0_0_1px_rgba(0,0,0,0.08)]">
-              <img src={logo.src} alt="logo" className="h-full w-full object-cover" />
+        <aside className="hidden w-[196px] shrink-0 flex-col border-r border-border bg-card sm:flex">
+          <div className="flex items-center gap-2.5 border-b border-border px-4 py-4">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border bg-primary">
+              <img src={logo.src} alt="开发选址助手" className="h-full w-full object-cover" />
             </div>
             <div className="min-w-0">
-              <h1 className="truncate text-[13px] font-semibold leading-5 tracking-tight">管理后台</h1>
+              <h1 className="truncate text-[13px] font-semibold leading-5 text-foreground">管理后台</h1>
+              <p className="truncate text-[11px] leading-4 text-muted-foreground">开发选址助手</p>
             </div>
           </div>
 
-          <nav className="flex-1 px-2 py-4" aria-label="后台主导航">
+          <nav className="flex-1 px-2 py-3" aria-label="后台主导航">
             <div className="space-y-1">
               {navItems.map((item) => {
                 const isActive = activeTab === item.key
+                const badge = item.key === 'crawl-log' ? queueCounts.human + queueCounts.technical : 0
                 return (
                   <button
                     key={item.key}
@@ -144,18 +146,23 @@ function AdminContent({ initialTab }: { initialTab: TabKey }) {
                     onMouseEnter={() => preloadTab(item.key)}
                     onFocus={() => preloadTab(item.key)}
                     aria-current={isActive ? 'page' : undefined}
-                    className={`relative w-full flex h-10 items-center gap-2.5 rounded-md px-2.5 text-sm font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${isActive ? 'bg-muted text-foreground before:absolute before:left-0 before:top-2 before:h-6 before:w-0.5 before:rounded-full before:bg-foreground' : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground'}`}
+                    className={`relative flex h-9 w-full items-center gap-2.5 rounded-lg px-3 text-[13px] font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${isActive ? 'bg-muted text-foreground' : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'}`}
                   >
+                    {isActive && <span aria-hidden="true" className="absolute left-0 top-2 h-5 w-[3px] rounded-full bg-foreground" />}
                     <item.icon className="h-[17px] w-[17px] shrink-0" strokeWidth={1.8} />
                     <span>{item.label}</span>
-                    {item.key === 'crawl-log' && (queueCounts.human + queueCounts.technical) > 0 && <span className="ml-auto text-[10px] tabular-nums text-amber-700">{queueCounts.human + queueCounts.technical}</span>}
+                    {badge > 0 && (
+                      <span className="ml-auto min-w-5 rounded-full bg-amber-100 px-1.5 text-center text-[11px] font-semibold leading-5 tabular-nums text-amber-800">
+                        {badge}
+                      </span>
+                    )}
                   </button>
                 )
               })}
             </div>
           </nav>
 
-          <div className="px-2 py-3 border-t border-border/70">
+          <div className="border-t border-border px-2 py-3">
             <button
               onClick={() => router.push('/')}
               className={SIDEBAR_ACTION_CLASS}
@@ -163,12 +170,12 @@ function AdminContent({ initialTab }: { initialTab: TabKey }) {
               <ExternalLink className="h-[15px] w-[15px] shrink-0" strokeWidth={1.8} />
               <span>返回前台</span>
             </button>
-            <p className="mt-2 px-2.5 font-mono text-[10px] tracking-[0.08em] text-muted-foreground/70">v{APP_VERSION}</p>
+            <p className="mt-2 px-3 font-mono text-[11px] tracking-[0.04em] text-muted-foreground/80">v{APP_VERSION}</p>
           </div>
         </aside>
 
-        <main className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background">
-          <div className="min-h-0 flex-1 overflow-hidden pb-16 sm:pb-0">
+        <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background">
+          <div className="min-h-0 flex-1 overflow-hidden pb-[calc(4rem+env(safe-area-inset-bottom))] sm:pb-0">
             {visitedTabs.has('crawl-log') && (
               <section className={activeTab === 'crawl-log' ? 'h-full' : 'hidden'} aria-hidden={activeTab !== 'crawl-log'}>
                 <CrawlLogTab active={activeTab === 'crawl-log'} />
@@ -183,19 +190,23 @@ function AdminContent({ initialTab }: { initialTab: TabKey }) {
         </main>
       </div>
 
-      <nav className="fixed bottom-0 left-0 right-0 z-40 flex h-16 items-center justify-around border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur sm:hidden">
+      <nav className="fixed bottom-0 left-0 right-0 z-40 flex h-16 items-stretch justify-around border-t border-border bg-card/95 px-2 pb-[env(safe-area-inset-bottom)] backdrop-blur sm:hidden">
         {navItems.map((item) => {
           const isActive = activeTab === item.key
+          const badge = item.key === 'crawl-log' ? queueCounts.human + queueCounts.technical : 0
           return (
             <button
               key={item.key}
               onClick={() => handleTabChange(item.key)}
               onTouchStart={() => preloadTab(item.key)}
               aria-current={isActive ? 'page' : undefined}
-              className={`${MOBILE_NAV_ITEM_CLASS} ${isActive ? 'text-primary' : 'text-muted-foreground'}`}
+              className={`${MOBILE_NAV_ITEM_CLASS} ${isActive ? 'text-foreground' : 'text-muted-foreground'}`}
             >
-              <item.icon className="h-5 w-5" />
-              <span className="text-[11px] font-medium leading-none">{item.label}</span>
+              <span className="relative">
+                <item.icon className="h-[19px] w-[19px]" strokeWidth={isActive ? 2.1 : 1.7} />
+                {badge > 0 && <span className="absolute -right-2 -top-1 min-w-4 rounded-full bg-amber-100 px-1 text-center text-[10px] font-semibold leading-4 text-amber-800">{badge}</span>}
+              </span>
+              <span className={`text-[11px] leading-none ${isActive ? 'font-semibold' : 'font-medium'}`}>{item.label}</span>
             </button>
           )
         })}
@@ -204,7 +215,7 @@ function AdminContent({ initialTab }: { initialTab: TabKey }) {
           className={`${MOBILE_NAV_ITEM_CLASS} text-muted-foreground`}
           aria-label="返回前台"
         >
-          <ExternalLink className="h-5 w-5" strokeWidth={1.8} />
+          <ExternalLink className="h-[19px] w-[19px]" strokeWidth={1.7} />
           <span className="text-[11px] font-medium leading-none">返回前台</span>
         </button>
       </nav>

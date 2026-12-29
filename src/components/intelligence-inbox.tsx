@@ -619,18 +619,19 @@ export default function IntelligenceInbox({
   );
   const { brandCandidateModels, eventMemberModels, recommendedEventModels } = eventArticleModels;
   const reviewInteractionPending = jobBusy || detailAction !== null || rowSavingId !== null || eventAction !== null || editing;
+  const headerActionPending = jobBusy || detailAction !== null || rowSavingId !== null || eventAction !== null;
   const detailWorkspace = detailLoading ? (
-    <div className="space-y-2 p-3 lg:p-4">
-      <Skeleton className="h-28 w-full rounded-none" />
-      <div className="grid gap-2 lg:grid-cols-[minmax(0,1.18fr)_minmax(360px,0.82fr)]">
-        <Skeleton className="h-[520px] w-full rounded-none" />
-        <Skeleton className="h-[520px] w-full rounded-none" />
+    <div className="space-y-4 p-4">
+      <Skeleton className="h-32 w-full" />
+      <div className="grid gap-3 lg:grid-cols-[minmax(0,1.18fr)_minmax(360px,0.82fr)]">
+        <Skeleton className="h-[520px] w-full" />
+        <Skeleton className="h-[520px] w-full" />
       </div>
     </div>
   ) : detail && workspace ? (
     <ScrollArea className={WORKSPACE_SCROLL_CLASS}>
       <div className={WORKSPACE_CANVAS_CLASS}>
-        {jobBusy && <p className="text-xs text-muted-foreground">任务运行中，暂不可保存；可在工作台停止任务。草稿会保留。</p>}
+        {jobBusy && <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">任务运行中，暂不可保存；草稿会保留。</p>}
         <ArticleWorkspaceHeader
           detail={detail}
           brands={workspace.brands}
@@ -639,13 +640,13 @@ export default function IntelligenceInbox({
           clickRate={workspace.clickRate}
           isRepresentative={workspace.isRepresentative}
           currentConclusion={workspace.currentConclusion}
-          detailActionPending={reviewInteractionPending}
+          detailActionPending={headerActionPending}
           editing={editing}
           onToggleEditing={toggleEditing}
         />
 
-        <div className="min-w-0 space-y-3">
-          <main className="min-w-0 space-y-3">
+        <div className="min-w-0 space-y-4">
+          <main className="min-w-0 space-y-4">
             <ArticleReviewPanel
               detail={detail}
               keyPoints={workspace.keyPoints}
@@ -671,7 +672,7 @@ export default function IntelligenceInbox({
             />
           </main>
 
-          <aside className="min-w-0 space-y-3">
+          <aside className="min-w-0 space-y-4">
             <EventCalibrationPanel
               detail={detail}
               eventDetail={eventDetail}
@@ -710,7 +711,7 @@ export default function IntelligenceInbox({
         </div>
       </div>
     </ScrollArea>
-  ) : <div className="flex h-full items-center justify-center text-xs text-muted-foreground">文章不存在或尚未选择</div>;
+  ) : <div className="flex h-full items-center justify-center text-sm text-muted-foreground">文章不存在或尚未选择</div>;
 
   return (
     <>
@@ -720,7 +721,7 @@ export default function IntelligenceInbox({
             <SheetTitle>文章审核与事件校准工作台</SheetTitle>
             <SheetDescription>内容校准、事件修正、公开与推送</SheetDescription>
           </SheetHeader>
-          <div className="min-h-0 min-w-0 flex-1 overflow-hidden bg-muted/10">{detailWorkspace}</div>
+          <div className="min-h-0 min-w-0 flex-1 overflow-hidden bg-background">{detailWorkspace}</div>
         </SheetContent>
       </Sheet>
       <ArticleComparisonDialog

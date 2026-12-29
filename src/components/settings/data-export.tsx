@@ -139,14 +139,14 @@ function MultiSelect({
           </button>
         </span>
       </div>
-      <div className="grid max-h-14 grid-cols-2 gap-x-1 overflow-y-auto p-1">
+      <div className="grid max-h-16 grid-cols-2 gap-x-1 overflow-y-auto rounded-md border border-border bg-muted/20 p-1.5">
         {options.length > 0 ? options.map(([optionValue, optionLabel]) => (
           <label key={optionValue} className="flex min-w-0 cursor-pointer items-center gap-1 px-1 py-0.5 hover:bg-accent">
             <input
               type="checkbox"
               checked={value.includes(optionValue)}
               onChange={() => toggleOption(optionValue)}
-              className="size-3 shrink-0 accent-primary"
+              className="size-3.5 shrink-0 accent-primary"
             />
             <span className="truncate">{optionLabel}</span>
           </label>
@@ -251,22 +251,22 @@ export default function DataExportPanel() {
   }
 
   return (
-    <Card className="py-0">
-      <CardContent className="space-y-3 p-3">
-        <div className="flex items-center justify-between pb-2">
+    <Card>
+      <CardContent className="space-y-4 p-4">
+        <div className="flex items-center justify-between border-b border-border pb-3">
           <div className="flex items-center gap-2">
             <FileSpreadsheet className="h-4 w-4 text-muted-foreground" />
             <span className="text-sm font-semibold">文章 Excel 导出</span>
           </div>
-          <Button size="sm" variant="ghost" className="h-7 gap-1 rounded-none px-2 text-xs" onClick={() => void loadJobs()} disabled={loading}>
+          <Button size="sm" variant="ghost" className="h-8 gap-1.5 px-2.5 text-xs" onClick={() => void loadJobs()} disabled={loading}>
             <RefreshCcw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />刷新
           </Button>
         </div>
 
-        <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <label className="space-y-0.5 text-xs">
             <span className="text-muted-foreground">日期字段</span>
-            <select value={filter.dateField} onChange={(event) => updateFilter('dateField', event.target.value as ExportFilter['dateField'])} className="h-8 w-full rounded-none border bg-background px-2 text-xs">
+            <select value={filter.dateField} onChange={(event) => updateFilter('dateField', event.target.value as ExportFilter['dateField'])} className="h-9 w-full rounded-md border border-border bg-background px-2.5 text-xs outline-none focus-visible:border-blue-500 focus-visible:ring-2 focus-visible:ring-blue-500/15">
               <option value="createdAt">进入系统时间</option>
               <option value="publishedAt">发布时间</option>
               <option value="updatedAt">更新时间</option>
@@ -274,41 +274,41 @@ export default function DataExportPanel() {
           </label>
           <label className="space-y-0.5 text-xs">
             <span className="text-muted-foreground">开始时间（上海）</span>
-            <Input type="datetime-local" value={fromIso(filter.from)} onChange={(event) => updateFilter('from', toShanghaiIso(event.target.value))} className="h-8 rounded-none text-xs" />
+            <Input type="datetime-local" value={fromIso(filter.from)} onChange={(event) => updateFilter('from', toShanghaiIso(event.target.value))} className="h-9 text-xs" />
           </label>
           <label className="space-y-0.5 text-xs">
             <span className="text-muted-foreground">结束时间（上海，不含）</span>
-            <Input type="datetime-local" value={fromIso(filter.to)} onChange={(event) => updateFilter('to', toShanghaiIso(event.target.value))} className="h-8 rounded-none text-xs" />
+            <Input type="datetime-local" value={fromIso(filter.to)} onChange={(event) => updateFilter('to', toShanghaiIso(event.target.value))} className="h-9 text-xs" />
           </label>
           <label className="space-y-0.5 text-xs">
-            <span className="text-muted-foreground">Event ID（可选）</span>
-            <Input value={filter.eventId} onChange={(event) => updateFilter('eventId', event.target.value)} placeholder="按 Event 筛选" className="h-8 rounded-none text-xs" />
+            <span className="text-muted-foreground">事件 ID（可选）</span>
+            <Input value={filter.eventId} onChange={(event) => updateFilter('eventId', event.target.value)} placeholder="按事件筛选" className="h-9 text-xs" />
           </label>
         </div>
 
-        <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-          <span>多选筛选</span>
-          <span>可多选；未选即全部</span>
+        <div className="flex items-center justify-between border-t border-border pt-3 text-[11px] text-muted-foreground">
+          <span className="font-medium text-foreground/80">多选筛选</span>
+          <span>未选即全部</span>
         </div>
 
-        <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <MultiSelect label="来源" value={filter.sourceIds} options={sourceOptions} onChange={(value) => updateFilter('sourceIds', value)} />
           <MultiSelect label="正文状态" value={filter.fetchStatuses} options={SOURCE_STATUS_OPTIONS} onChange={(value) => updateFilter('fetchStatuses', value as ExportFilter['fetchStatuses'])} />
           <MultiSelect label="AI 状态" value={filter.aiStatuses} options={AI_STATUS_OPTIONS} onChange={(value) => updateFilter('aiStatuses', value as ExportFilter['aiStatuses'])} />
           <MultiSelect label="聚类状态" value={filter.clusterStatuses} options={CLUSTER_STATUS_OPTIONS} onChange={(value) => updateFilter('clusterStatuses', value as ExportFilter['clusterStatuses'])} />
         </div>
 
-        <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <MultiSelect label="公开状态" value={filter.publicStatuses} options={PUBLIC_STATUS_OPTIONS} onChange={(value) => updateFilter('publicStatuses', value as ExportFilter['publicStatuses'])} />
           <label className="space-y-0.5 text-xs">
             <span className="text-muted-foreground">代表文章</span>
-            <select value={filter.representative} onChange={(event) => updateFilter('representative', event.target.value as ExportFilter['representative'])} className="h-8 w-full rounded-none border bg-background px-2 text-xs">
+            <select value={filter.representative} onChange={(event) => updateFilter('representative', event.target.value as ExportFilter['representative'])} className="h-9 w-full rounded-md border border-border bg-background px-2.5 text-xs outline-none focus-visible:border-blue-500 focus-visible:ring-2 focus-visible:ring-blue-500/15">
               <option value="all">全部</option><option value="yes">仅代表</option><option value="no">非代表</option>
             </select>
           </label>
           <label className="space-y-0.5 text-xs">
             <span className="text-muted-foreground">推送状态</span>
-            <select value={filter.pushed} onChange={(event) => updateFilter('pushed', event.target.value as ExportFilter['pushed'])} className="h-8 w-full rounded-none border bg-background px-2 text-xs">
+            <select value={filter.pushed} onChange={(event) => updateFilter('pushed', event.target.value as ExportFilter['pushed'])} className="h-9 w-full rounded-md border border-border bg-background px-2.5 text-xs outline-none focus-visible:border-blue-500 focus-visible:ring-2 focus-visible:ring-blue-500/15">
               <option value="all">全部</option><option value="yes">已推送</option><option value="no">未推送</option>
             </select>
           </label>
@@ -318,23 +318,23 @@ export default function DataExportPanel() {
           </label>
         </div>
 
-        <div className="flex flex-col gap-1.5 pt-1.5 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-[11px] leading-4 text-muted-foreground">按条件导出文章及处理结果，文件保留 24 小时；进行中的任务请先取消。</p>
-          <Button size="sm" onClick={() => void handleCreate()} disabled={creating} className="h-8 shrink-0 gap-1.5 rounded-none px-3 text-xs">
+        <div className="flex flex-col gap-2 border-t border-border pt-3 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-xs leading-5 text-muted-foreground">导出文件保留 24 小时；任务结束前可先取消。</p>
+          <Button size="sm" onClick={() => void handleCreate()} disabled={creating} className="h-9 shrink-0 gap-1.5 px-4 text-xs">
             {creating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
             创建 Excel 导出
           </Button>
         </div>
 
-        <div className="space-y-1.5 pt-2">
+        <div className="space-y-2 border-t border-border pt-4">
           <div className="flex items-center justify-between text-xs">
             <span className="font-medium">最近导出任务</span>
-            <span className="text-[11px] text-muted-foreground">最多显示 20 条</span>
+            <span className="text-[11px] text-muted-foreground">最多 20 条</span>
           </div>
           {loading ? <div className="text-xs text-muted-foreground">加载中…</div> : jobs.length === 0 ? <div className="text-xs text-muted-foreground">暂无任务</div> : jobs.map((job) => {
             const percent = job.progressTotal > 0 ? Math.min(100, Math.round((job.progressDone / job.progressTotal) * 100)) : 0
             return (
-              <div key={job.id} className="grid min-w-0 grid-cols-[4.5rem_minmax(0,1fr)_auto] items-center gap-2 px-2 py-1 text-xs">
+              <div key={job.id} className="grid min-w-0 grid-cols-[4.5rem_minmax(0,1fr)_auto] items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-xs">
                 <span className={`shrink-0 font-medium ${JOB_STATUS_CLASSES[job.status] ?? ''}`}>{STATUS_LABELS[job.status] ?? job.status}</span>
                 <div className="min-w-0">
                   <div className="truncate">{job.fileName || job.currentItemLabel || '等待处理'}</div>
@@ -343,10 +343,10 @@ export default function DataExportPanel() {
                   {job.status === 'failed' && <div className="max-w-full truncate text-[11px] text-destructive" title={job.error}>{job.error}</div>}
                 </div>
                 <div className="flex shrink-0 items-center justify-end gap-0.5">
-                  {(job.status === 'queued' || job.status === 'running') && <Button variant="ghost" size="sm" className="h-6 gap-1 rounded-none px-1.5 text-xs" disabled={actionId === job.id} onClick={() => void handleAction(job, 'cancel')}><X className="h-3 w-3" />取消</Button>}
-                  {job.status === 'succeeded' && <Button variant="ghost" size="sm" className="h-6 gap-1 rounded-none px-1.5 text-xs" disabled={actionId === job.id} onClick={() => void handleAction(job, 'download')}><Download className="h-3 w-3" />下载</Button>}
-                  {(job.status === 'failed' || job.status === 'cancelled' || job.status === 'expired') && <Button variant="ghost" size="sm" className="h-6 gap-1 rounded-none px-1.5 text-xs" disabled={actionId === job.id} onClick={() => void handleAction(job, 'retry')}><RotateCcw className="h-3 w-3" />重试</Button>}
-                  {job.status !== 'queued' && job.status !== 'running' && <Button variant="ghost" size="sm" className="h-6 w-6 rounded-none p-0 text-destructive hover:text-destructive" aria-label="删除导出任务" title="删除导出任务" disabled={actionId === job.id} onClick={() => void handleAction(job, 'delete')}><Trash2 className="h-3.5 w-3.5" /></Button>}
+                  {(job.status === 'queued' || job.status === 'running') && <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-xs" disabled={actionId === job.id} onClick={() => void handleAction(job, 'cancel')}><X className="h-3 w-3" />取消</Button>}
+                  {job.status === 'succeeded' && <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-xs" disabled={actionId === job.id} onClick={() => void handleAction(job, 'download')}><Download className="h-3 w-3" />下载</Button>}
+                  {(job.status === 'failed' || job.status === 'cancelled' || job.status === 'expired') && <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-xs" disabled={actionId === job.id} onClick={() => void handleAction(job, 'retry')}><RotateCcw className="h-3 w-3" />重试</Button>}
+                  {job.status !== 'queued' && job.status !== 'running' && <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive" aria-label="删除导出任务" title="删除导出任务" disabled={actionId === job.id} onClick={() => void handleAction(job, 'delete')}><Trash2 className="h-3.5 w-3.5" /></Button>}
                 </div>
               </div>
             )

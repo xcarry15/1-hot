@@ -39,7 +39,7 @@ function brandDisplay(value: string): ReactNode {
   return brands.map((brand, index) => (
     <Fragment key={`${brand}-${index}`}>
       {index > 0 && ' / '}
-      <span className="bg-black px-1 py-0.5 font-semibold text-white">{brand}</span>
+      <span className="rounded bg-muted px-1.5 py-0.5 font-semibold text-foreground">{brand}</span>
     </Fragment>
   ));
 }
@@ -163,7 +163,7 @@ export function createEventArticleModels({
       representative: representative
         ? <StatusPill tone="accent">代表文章</StatusPill>
         : article.id === detail?.id
-          ? <span className="bg-sky-50 px-1.5 py-0.5 text-sky-800">当前文章</span>
+          ? <span className="rounded bg-sky-50 px-1.5 py-0.5 text-sky-800">当前文章</span>
           : <span className="text-muted-foreground">普通成员</span>,
       ...articleIdentityDisplay(article, representativeArticle?.eventKey ?? null),
       publicStatus: publicStatus(article.publicStatus),

@@ -165,26 +165,24 @@ export default function BackupTab() {
   const pendingSummary = pendingBackup ? summarizeProjectBackup(pendingBackup) : null
 
   return (
-    <div className="space-y-2 pt-2">
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-        <Card className="py-0">
-          <CardContent className="space-y-3 p-3">
+    <div className="space-y-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <Card>
+          <CardContent className="space-y-3 p-4">
             <div className="flex flex-wrap items-start gap-3">
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2 text-sm font-semibold">
                   <DatabaseBackup className="h-4 w-4 text-muted-foreground" />
                   完整配置备份
                 </div>
-                <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                  使用保护密码加密导出或恢复设置、提示词、数据源、关键词与工具目录。
-                </p>
+                <p className="mt-1 text-xs leading-5 text-muted-foreground">用保护密码备份或恢复配置。</p>
               </div>
               <div className="flex shrink-0 flex-wrap gap-2">
-                <Button type="button" size="sm" variant="outline" className="h-7 gap-1.5 px-2.5 text-xs" disabled={backupBusy !== null || passwordMode !== null} onClick={() => setPasswordMode('export')}>
+                <Button type="button" size="sm" variant="outline" className="h-8 gap-1.5 px-3 text-xs" disabled={backupBusy !== null || passwordMode !== null} onClick={() => setPasswordMode('export')}>
                   {backupBusy === 'export' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
                   下载备份
                 </Button>
-                <Button type="button" size="sm" variant="outline" className="h-7 gap-1.5 px-2.5 text-xs" disabled={backupBusy !== null || passwordMode !== null} onClick={() => backupInputRef.current?.click()}>
+                <Button type="button" size="sm" variant="outline" className="h-8 gap-1.5 px-3 text-xs" disabled={backupBusy !== null || passwordMode !== null} onClick={() => backupInputRef.current?.click()}>
                   <FileUp className="h-3.5 w-3.5" />
                   上传恢复
                 </Button>
@@ -205,8 +203,8 @@ export default function BackupTab() {
             <DialogTitle>{passwordMode === 'export' ? '设置备份保护密码' : '输入备份保护密码'}</DialogTitle>
             <DialogDescription>
               {passwordMode === 'export'
-                ? '保护密码至少 12 个字符，仅用于本次备份；密码丢失后无法恢复。'
-                : '备份将在浏览器中解密，保护密码不会发送到服务器。'}
+                ? '至少 12 个字符，仅用于本次备份；密码丢失后无法恢复。'
+                : '保护密码只在本地用于解密，不会发送到服务器。'}
             </DialogDescription>
           </DialogHeader>
           <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); void handlePasswordSubmit() }}>
@@ -252,7 +250,7 @@ export default function BackupTab() {
           <AlertDialogHeader>
             <AlertDialogTitle>确认恢复完整备份？</AlertDialogTitle>
             <AlertDialogDescription>
-              将覆盖全部可编辑配置；文章与日志不受影响。
+              将覆盖全部可编辑配置；文章和日志不受影响。
             </AlertDialogDescription>
           </AlertDialogHeader>
           {pendingSummary && (
@@ -265,8 +263,8 @@ export default function BackupTab() {
                 <span>{pendingSummary.keywordCandidates} 个候选词</span>
                 <span>{pendingSummary.tools} 个工具</span>
               </div>
-              <div className="rounded-md bg-destructive/10 p-3 text-xs">
-                <p className="font-semibold text-destructive">⚠️ 警告：此操作不可撤销</p>
+              <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs">
+                <p className="font-semibold text-destructive">此操作不可撤销</p>
                 <p className="mt-1 text-muted-foreground">备份导出时间：{formatChinaTime(pendingBackup!.exportedAt)}</p>
               </div>
             </>

@@ -267,11 +267,11 @@ export default function KeywordsTab() {
   ))
 
   const getGroupClassName = (group: KeywordGroup) => {
-    if (group.kind === 'keywords' && group.label === KEYWORD_BLACKLIST_CATEGORY) return 'border-red-300 bg-red-50/70'
-    if (group.key === 'dismissed') return 'border-rose-200 bg-rose-50/60'
-    if (group.kind === 'keywords' && group.label === '提取') return 'border-sky-200 bg-sky-50/60'
-    if (group.kind === 'keywords' && group.label === 'default') return 'border-amber-200 bg-amber-50/60'
-    return 'border-border/50 bg-background'
+    if (group.kind === 'keywords' && group.label === KEYWORD_BLACKLIST_CATEGORY) return 'border-red-200 bg-red-50/40'
+    if (group.key === 'dismissed') return 'border-border bg-muted/30'
+    if (group.kind === 'keywords' && group.label === '提取') return 'border-sky-200 bg-sky-50/40'
+    if (group.kind === 'keywords' && group.label === 'default') return 'border-amber-200 bg-amber-50/40'
+    return 'border-border bg-card'
   }
 
   const renderKeywordGroupItem = (item: Keyword | KeywordCandidate, groupLabel: string) => {
@@ -286,60 +286,64 @@ export default function KeywordsTab() {
     }
 
     return (
-      <div key={item.id} className="flex min-h-5 w-fit max-w-full items-center gap-0.5 py-0" title={`${countLabel} ${count} 次`}>
+      <div key={item.id} className="flex min-h-7 w-fit max-w-full items-center gap-1 px-1 py-0.5" title={`${countLabel} ${count} 次`}>
         <button
           type="button"
           onClick={handleItemDelete}
           disabled={bulkLoading || rebuildingHits}
-          className="min-w-0 max-w-full truncate text-left text-[11px] hover:text-destructive hover:underline"
+          className="min-w-0 max-w-full truncate text-left text-xs transition-colors hover:text-destructive hover:line-through"
           aria-label={`删除${groupLabel}关键词 ${word}`}
           title={`点击删除「${word}」`}
         >
           {word}
         </button>
-        <span className="shrink-0 whitespace-nowrap text-[10px] text-muted-foreground">({count})</span>
+        <span className="shrink-0 whitespace-nowrap text-[11px] tabular-nums text-muted-foreground">{count}</span>
       </div>
     )
   }
 
   const renderCandidate = (candidate: KeywordCandidate) => (
-    <div key={candidate.id} className="flex min-h-6 items-center gap-1 px-1.5 py-0.5">
-      <span
-        className="min-w-0 flex-1 truncate text-[11px] font-medium"
-        title={candidate.sampleTitles.length > 0 ? candidate.sampleTitles.join('；') : candidate.phrase}
-      >
-        {candidate.phrase}
-      </span>
-      <span className="shrink-0 whitespace-nowrap text-[10px] text-muted-foreground">
-        出现 {candidate.occurrences} 次 · {candidate.sourceCount} 来源 · 可恢复 {candidate.recallCount} 篇
-      </span>
-      <Button
-        size="sm"
-        className="h-5 min-h-5 shrink-0 px-1 text-[10px] leading-none"
-        onClick={() => void handleCandidate(candidate, 'approve-candidate')}
-        disabled={bulkLoading || rebuildingHits}
-        aria-label="采用并恢复"
-        title="采用并恢复"
-      >
-        采用
-      </Button>
-      <Button
-        size="sm"
-        variant="ghost"
-        className="h-5 min-h-5 shrink-0 px-1 text-[10px] leading-none"
-        onClick={() => void handleCandidate(candidate, 'dismiss-candidate')}
-        disabled={bulkLoading || rebuildingHits}
-        aria-label="永久忽略"
-        title="永久忽略"
-      >
-        忽略
-      </Button>
+    <div key={candidate.id} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2">
+      <div className="min-w-0 flex-1">
+        <div
+          className="truncate text-xs font-medium"
+          title={candidate.sampleTitles.length > 0 ? candidate.sampleTitles.join('；') : candidate.phrase}
+        >
+          {candidate.phrase}
+        </div>
+        <div className="mt-0.5 text-[11px] text-muted-foreground">
+          出现 {candidate.occurrences} 次 · {candidate.sourceCount} 个来源 · 可恢复 {candidate.recallCount} 篇
+        </div>
+      </div>
+      <div className="flex shrink-0 items-center gap-2">
+        <Button
+          size="sm"
+          className="h-7 px-2.5 text-xs"
+          onClick={() => void handleCandidate(candidate, 'approve-candidate')}
+          disabled={bulkLoading || rebuildingHits}
+          aria-label="采用并恢复"
+          title="采用并恢复"
+        >
+          采用
+        </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          className="h-7 px-2.5 text-xs"
+          onClick={() => void handleCandidate(candidate, 'dismiss-candidate')}
+          disabled={bulkLoading || rebuildingHits}
+          aria-label="永久忽略"
+          title="永久忽略"
+        >
+          忽略
+        </Button>
+      </div>
     </div>
   )
 
   if (loading && keywords.length === 0 && candidates.length === 0) {
     return (
-      <div className="space-y-2 p-3">
+      <div className="space-y-3 p-4">
         {Array.from({ length: 4 }).map((_, i) => (
           <Skeleton key={i} className="h-16 w-full" />
         ))}
@@ -365,43 +369,42 @@ export default function KeywordsTab() {
   return (
     <div className="flex flex-col h-full">
       {/* Header */}
-      <div className="border-b bg-background px-2 py-1.5">
-        <div className="flex items-center gap-1.5 flex-wrap">
-          <Tag className="h-3.5 w-3.5 text-primary shrink-0" />
-          <span className="text-xs font-semibold">关键词管理</span>
-          <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">{keywords.length}</Badge>
-          <span className="text-[10px] text-muted-foreground">黑名单命中直接拦截；其余关键词命中即抓取；未命中丢弃</span>
-          <div className="flex-1" />
-          <div className="flex items-center gap-1 flex-wrap">
+      <div className="border-b border-border bg-card px-3 py-2.5 sm:px-4">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-2">
+          <Tag className="h-4 w-4 shrink-0 text-muted-foreground" />
+          <span className="text-sm font-semibold">关键词</span>
+          <Badge variant="secondary" className="px-2 py-0.5 text-[11px] tabular-nums">{keywords.length}</Badge>
+          <span className="text-xs text-muted-foreground">黑名单直接拦截，其余命中后抓取</span>
+          <div className="ml-auto flex flex-wrap items-center gap-1.5">
             <Button
               size="sm"
               variant="outline"
-              className="h-6 gap-1 px-1.5 text-[11px]"
+              className="h-8 gap-1.5 px-2.5 text-xs"
               onClick={() => void handleRebuildHitCounts()}
               disabled={keywords.length === 0 || bulkLoading || rebuildingHits}
-              title="按当前词库重算近 90 天已抓取文章的白名单命中数"
+              title="按当前词库重算近 90 天已抓取文章的命中数"
             >
-              {rebuildingHits ? <Loader2 className="h-3 w-3 animate-spin" /> : <RefreshCw className="h-3 w-3" />}
+              {rebuildingHits ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
               <span>重算命中</span>
             </Button>
             <Button
               size="sm"
               variant="outline"
-              className="h-6 gap-1 px-1.5 text-[11px] text-destructive hover:text-destructive"
+              className="h-8 gap-1.5 px-2.5 text-xs text-destructive hover:border-red-200 hover:bg-red-50 hover:text-destructive"
               onClick={() => setClearAllDialogOpen(true)}
               disabled={keywords.length === 0 || bulkLoading || rebuildingHits}
             >
-              <Trash2 className="h-3 w-3" />
-              <span className="hidden sm:inline">清空</span>
+              <Trash2 className="h-3.5 w-3.5" />
+              <span>清空</span>
             </Button>
           </div>
         </div>
       </div>
 
       {loadError && (keywords.length > 0 || candidates.length > 0) && (
-        <div role="alert" className="flex items-center justify-between gap-2 border-b border-amber-200 bg-amber-50 px-2 py-1.5 text-xs text-amber-800">
-          <span>关键词刷新失败，当前显示上次成功读取的结果。</span>
-          <Button size="sm" variant="outline" onClick={() => void loadKeywords()} disabled={loading} className="h-6 shrink-0 px-2 text-[11px]">
+        <div role="alert" className="flex items-center justify-between gap-2 border-b border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+          <span>刷新失败，当前显示上次结果。</span>
+          <Button size="sm" variant="outline" onClick={() => void loadKeywords()} disabled={loading} className="h-7 shrink-0 px-2.5 text-xs">
             {loading ? <Loader2 className="mr-1 h-3 w-3 animate-spin" /> : null}
             重试
           </Button>
@@ -409,20 +412,20 @@ export default function KeywordsTab() {
       )}
 
       <ScrollArea className="flex-1 min-h-0">
-        <div className="flex min-h-full flex-col gap-1.5 p-1.5">
-          <section className="flex flex-wrap items-center gap-1.5">
-            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+        <div className="flex min-h-full flex-col gap-3 p-3 sm:p-4">
+          <section className="flex flex-wrap items-center gap-2">
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
               <Textarea
                 rows={1}
-                placeholder="输入关键词（每行一个）..."
+                placeholder="输入关键词，每行一个"
                 value={bulkText}
                 onChange={(e) => setBulkText(e.target.value)}
-                className="h-8 min-h-8 min-w-0 flex-1 resize-y py-1.5 text-xs focus-visible:border-foreground/50 focus-visible:ring-0 focus-visible:ring-offset-0"
+                className="h-9 min-h-9 min-w-[200px] flex-1 basis-full resize-y py-2 text-xs sm:basis-auto"
               />
               <Select value={bulkCategory} onValueChange={setBulkCategory}>
                 <SelectTrigger
                   size="sm"
-                  className="h-8 w-24 shrink-0 rounded-none px-2 text-xs focus-visible:border-foreground/50 focus-visible:ring-0"
+                  className="h-9 w-24 shrink-0 px-2 text-xs"
                   aria-label="关键词分组"
                 >
                   <SelectValue />
@@ -435,15 +438,15 @@ export default function KeywordsTab() {
                   ))}
                 </SelectContent>
               </Select>
-              <Button size="sm" variant="outline" onClick={handleBulkAdd} disabled={!bulkText.trim() || bulkLoading || rebuildingHits} className="h-8 shrink-0 gap-1 px-2 text-xs">
+              <Button size="sm" variant="outline" onClick={handleBulkAdd} disabled={!bulkText.trim() || bulkLoading || rebuildingHits} className="h-9 shrink-0 gap-1 px-3 text-xs">
                 {bulkLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
                 添加
               </Button>
             </div>
-            <div className="flex shrink-0 items-center gap-1">
+            <div className="flex w-full shrink-0 items-center gap-2 sm:w-auto">
               <Input
-                className="h-8 w-32 text-xs focus-visible:border-foreground/50 focus-visible:ring-0 focus-visible:ring-offset-0 sm:w-40"
-                placeholder="搜索关键词..."
+                className="h-9 min-w-0 flex-1 text-xs sm:w-48 sm:flex-none"
+                placeholder="搜索关键词"
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
                 onKeyDown={(e) => {
@@ -453,28 +456,28 @@ export default function KeywordsTab() {
               <Button
                 size="sm"
                 variant="outline"
-                className="h-8 shrink-0 gap-1 px-2 text-xs"
+                className="h-9 shrink-0 gap-1 px-3 text-xs"
                 onClick={handleSearch}
                 title="搜索关键词"
               >
                 <Search className="h-3.5 w-3.5" />
                 <span className="hidden sm:inline">搜索</span>
               </Button>
-              {search && <span className="shrink-0 text-[10px] text-muted-foreground">
+              {search && <span className="shrink-0 text-[11px] text-muted-foreground">
                 {groupKeys.reduce((acc, g) => acc + grouped[g].filter(kw => kw.word.includes(search)).length, 0)} 个结果
               </span>}
             </div>
           </section>
 
-          <div className={pendingCandidates.length > 0 ? 'grid min-h-0 gap-1.5 lg:grid-cols-[minmax(260px,300px)_minmax(0,1fr)]' : 'min-h-0'}>
-            {pendingCandidates.length > 0 && <section className="min-w-0 overflow-hidden border border-amber-300 bg-amber-50/50">
-              <div className="flex h-7 items-center gap-1.5 border-b border-amber-300 px-1.5">
-                <span className="text-xs font-medium">待确认候选</span>
-                <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">{pendingCandidates.length}</Badge>
+          <div className={pendingCandidates.length > 0 ? 'grid min-h-0 gap-3 lg:grid-cols-[minmax(280px,340px)_minmax(0,1fr)]' : 'min-h-0'}>
+            {pendingCandidates.length > 0 && <section className="min-w-0 overflow-hidden rounded-xl border border-amber-200 bg-card shadow-[0_1px_2px_rgba(16,24,40,0.03)]">
+              <div className="flex h-10 items-center gap-2 border-b border-amber-200 bg-amber-50/60 px-3">
+                <span className="text-xs font-semibold">待确认候选</span>
+                <Badge variant="secondary" className="px-2 py-0.5 text-[11px] tabular-nums">{pendingCandidates.length}</Badge>
                 <Button
                   size="sm"
                   variant="ghost"
-                  className="ml-auto h-5 min-h-5 shrink-0 px-1 text-[10px] leading-none"
+                  className="ml-auto h-7 shrink-0 px-2 text-xs"
                   onClick={() => void handleDismissAllCandidates()}
                   disabled={bulkLoading || rebuildingHits}
                 >
@@ -482,35 +485,35 @@ export default function KeywordsTab() {
                   一键忽略
                 </Button>
               </div>
-              <div className="max-h-[520px] overflow-y-auto divide-y divide-border/60 bg-background">
+              <div className="max-h-[540px] divide-y divide-border/70 overflow-y-auto bg-card">
                 {pendingCandidates.map(renderCandidate)}
               </div>
             </section>}
 
-            <section className="min-w-0 overflow-hidden border bg-background">
-              <div className="flex h-7 items-center gap-1.5 border-b px-1.5">
-                <span className="shrink-0 text-xs font-medium">关键词分组</span>
-                <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">{keywords.length + displayedReviewedCandidateCount}</Badge>
+            <section className="min-w-0 overflow-hidden rounded-xl border border-border bg-card shadow-[0_1px_2px_rgba(16,24,40,0.03)]">
+              <div className="flex h-10 items-center gap-2 border-b border-border px-3">
+                <span className="shrink-0 text-xs font-semibold">关键词分组</span>
+                <Badge variant="secondary" className="px-2 py-0.5 text-[11px] tabular-nums">{keywords.length + displayedReviewedCandidateCount}</Badge>
               </div>
 
-              <div className="max-h-[520px] overflow-auto p-1">
+              <div className="max-h-[540px] overflow-auto p-3">
                 {keywords.length === 0 && displayedReviewedCandidateCount === 0 ? (
                   <EmptyState
                     title="暂无关键词"
-                    description="请添加要抓取的关键词（黑名单命中会拦截）；词库为空时不过滤"
+                    description="添加要抓取的关键词；词库为空时不过滤"
                     className="py-6"
                   />
                 ) : keywordGroups.length === 0 ? (
                   <EmptyState title={`未找到包含「${search}」的关键词`} className="py-6" />
                 ) : (
-                  <div className="flex w-max min-w-full flex-nowrap items-start gap-1">
+                  <div className="flex min-w-full flex-wrap items-start gap-2.5">
                     {sortedKeywordGroups.map(group => (
-                      <section key={group.key} className={`w-fit shrink-0 overflow-hidden border ${getGroupClassName(group)}`}>
-                        <div className="flex h-7 items-center gap-1 border-b-2 border-border/70 bg-muted/70 px-1.5">
+                      <section key={group.key} className={`w-fit min-w-[140px] max-w-[320px] shrink-0 overflow-hidden rounded-lg border ${getGroupClassName(group)}`}>
+                        <div className="flex h-8 items-center gap-1.5 border-b border-border/70 bg-card/60 px-2.5">
                     <span className="truncate text-xs font-semibold text-foreground">{group.label}</span>
-                          <span className="rounded-sm bg-background/80 px-1 text-[10px] font-medium tabular-nums text-muted-foreground">{group.items.length}</span>
+                          <span className="rounded bg-muted px-1.5 text-[11px] font-medium tabular-nums text-muted-foreground">{group.items.length}</span>
                         </div>
-                        <div className="space-y-0 px-1.5 py-0.5">
+                        <div className="space-y-0 px-1.5 py-1">
                           {group.items.map(item => renderKeywordGroupItem(item, group.label))}
                         </div>
                       </section>
@@ -526,10 +529,9 @@ export default function KeywordsTab() {
       <AlertDialog open={clearAllDialogOpen} onOpenChange={setClearAllDialogOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>清空所有关键词?</AlertDialogTitle>
+            <AlertDialogTitle>清空所有关键词？</AlertDialogTitle>
             <AlertDialogDescription>
-              将删除全部 {keywords.length} 个关键词，清空后所有文章将不再进行关键词过滤。
-              此操作不可撤销。
+              将删除全部 {keywords.length} 个关键词，之后不再按关键词过滤，且无法撤销。
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

@@ -98,15 +98,15 @@ export const ArticleReviewPanel = memo(function ArticleReviewPanel({
 
   return (
     <>
-      <section className={`${WORKSPACE_SURFACE_CLASS} space-y-2`}>
+      <section className={WORKSPACE_SURFACE_CLASS}>
         <div className="grid min-w-0 md:grid-cols-2 md:items-stretch">
-          <div className="min-w-0 px-3 py-2.5 md:max-h-[220px] md:overflow-y-auto">
-            <h2 className="mb-1.5 text-xs font-semibold">核心要点</h2>
+          <div className="min-w-0 px-4 py-3 md:max-h-[240px] md:overflow-y-auto">
+            <h2 className="mb-2 text-[13px] font-semibold">核心要点</h2>
             {keyPoints.length > 0 ? (
-              <ol className="space-y-1 text-[13px] leading-5">
+              <ol className="space-y-1.5 text-[13px] leading-5">
                 {keyPoints.map((point, index) => (
                   <li key={`${point}-${index}`} className="grid min-w-0 grid-cols-[20px_minmax(0,1fr)] gap-1.5">
-                    <span className="font-mono text-[11px] font-semibold tabular-nums text-muted-foreground">
+                    <span className="pt-0.5 font-mono text-[11px] font-semibold tabular-nums text-muted-foreground">
                       {String(index + 1).padStart(2, '0')}
                     </span>
                     <span className="min-w-0 break-words">{point}</span>
@@ -118,10 +118,10 @@ export const ArticleReviewPanel = memo(function ArticleReviewPanel({
             )}
           </div>
 
-          <div className="min-w-0 border-t border-border/50 bg-muted/15 px-3 py-2.5 md:max-h-[220px] md:overflow-y-auto md:border-l md:border-t-0">
-            <div className="mb-1.5 flex min-w-0 flex-wrap items-center gap-2">
-              <h2 className="text-xs font-semibold">AI 洞察</h2>
-              <span className={`text-[11px] ${detail.aiStatus === 'done' ? 'text-emerald-700' : 'text-muted-foreground'}`}>
+          <div className="min-w-0 border-t border-border bg-muted/20 px-4 py-3 md:max-h-[240px] md:overflow-y-auto md:border-l md:border-t-0">
+            <div className="mb-2 flex min-w-0 flex-wrap items-center gap-2">
+              <h2 className="text-[13px] font-semibold">AI 洞察</h2>
+              <span className={`rounded px-1.5 py-0.5 text-[11px] ${detail.aiStatus === 'done' ? 'bg-emerald-50 text-emerald-700' : 'bg-muted text-muted-foreground'}`}>
                 {detail.aiStatus === 'done' ? '分析完成' : processingLabel(detail)}
               </span>
               <Button
@@ -138,7 +138,7 @@ export const ArticleReviewPanel = memo(function ArticleReviewPanel({
               {detail.summary.trim() || detail.excerpt.trim() || '暂无 AI 洞察。'}
             </p>
             {isLowAnalysisConfidence(detail) && (
-              <div className="mt-2 flex flex-wrap items-center gap-1.5 border-t border-border/50 pt-2 text-[11px]" aria-label="低置信处置">
+              <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border pt-2.5 text-xs" aria-label="低置信处置">
                 <span className="font-medium text-violet-800">
                   低置信处置：
                   {detail.lowConfidenceReviewStatus === 'confirmed'
@@ -152,7 +152,7 @@ export const ArticleReviewPanel = memo(function ArticleReviewPanel({
                     <Button
                       size="sm"
                       variant="outline"
-                      className="h-6 rounded-none px-1.5 text-[11px]"
+                      className="h-7 px-2.5 text-xs"
                       disabled={detailAction !== null || rowSaving || eventActionPending || editing}
                       onClick={() => onLowConfidenceAction('confirm')}
                     >
@@ -161,7 +161,7 @@ export const ArticleReviewPanel = memo(function ArticleReviewPanel({
                     <Button
                       size="sm"
                       variant="ghost"
-                      className="h-6 rounded-none px-1.5 text-[11px]"
+                      className="h-7 px-2.5 text-xs"
                       disabled={detailAction !== null || rowSaving || eventActionPending || editing}
                       onClick={() => onLowConfidenceAction('ignore')}
                     >
@@ -174,25 +174,23 @@ export const ArticleReviewPanel = memo(function ArticleReviewPanel({
           </div>
         </div>
 
-        <div className="min-w-0 border-t border-border/60 bg-muted/10 px-3 py-2">
-          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-            <h2 className="text-xs font-semibold">审核与发布</h2>
+        <div className="border-t border-border bg-muted/15 px-4 py-3">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5">
+            <h2 className="text-[13px] font-semibold">审核与发布</h2>
             <StatusPill tone={releaseStatus === 'published' ? 'success' : detail.publicOverride === 'hidden' ? 'neutral' : 'warning'}>
               事件公开：{publicResultLabel({ publicStatus: releaseStatus })}
             </StatusPill>
             <StatusPill tone={pushSummary.tone}>推送：{pushSummary.label}</StatusPill>
-            <span className="min-w-0 basis-full break-words text-[11px] text-muted-foreground sm:basis-auto">
+            <span className="min-w-0 basis-full break-words text-xs text-muted-foreground sm:basis-auto">
               覆盖：{detail.publicOverride === 'auto' ? '自动公开' : detail.publicOverride === 'public' ? '强制公开' : '人工隐藏'} · 门禁：{compactReleaseGateMessage}
             </span>
           </div>
 
           {!isRepresentative && (
-            <p className="mt-1 text-[11px] leading-4 text-amber-700">
-              本篇非代表文章，公开与推送由事件代表文章决定。
-            </p>
+            <p className="mt-2 text-xs leading-5 text-amber-700">本篇非代表文章，公开与推送由事件代表文章决定。</p>
           )}
 
-          <div className="mt-1.5 grid grid-cols-2 gap-1 sm:flex sm:flex-wrap">
+          <div className="mt-3 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
             {PUBLIC_OVERRIDE_OPTIONS.map((option) => (
               <Button
                 key={option.value}
@@ -242,9 +240,9 @@ export const ArticleReviewPanel = memo(function ArticleReviewPanel({
       </section>
 
       {editing && (
-        <section className="grid gap-2 border-l-2 border-amber-400 bg-amber-50/20 p-3 sm:grid-cols-2">
-          <p className="text-[11px] leading-4 text-amber-900 sm:col-span-2">
-            编辑影响：保存事件身份会重新计算事件归属；内容或品牌变化可能重新计算公开资格。公开和推送结果以事件状态及代表文章为准。
+        <section className="grid gap-4 rounded-lg border border-amber-200 bg-amber-50/40 p-4 sm:grid-cols-2">
+          <p className="text-xs leading-5 text-amber-900 sm:col-span-2">
+            保存事件身份会重新计算事件归属；内容或品牌变化可能影响公开资格。
           </p>
           {EDITOR_FIELDS.map((field) => (
             <EditorialField
@@ -256,7 +254,7 @@ export const ArticleReviewPanel = memo(function ArticleReviewPanel({
           ))}
           <Button
             size="sm"
-            className="h-8 rounded-none text-xs sm:col-span-2"
+            className="h-8 text-xs sm:col-span-2"
             disabled={detailAction !== null || rowSaving || eventActionPending}
             onClick={onSaveEditorial}
           >
@@ -280,10 +278,10 @@ function EditorialField({
 }) {
   const className = field.multiline
     ? `min-h-24 ${EDITOR_FIELD_CLASS}`
-    : `h-8 ${EDITOR_FIELD_CLASS}`;
+    : `h-9 ${EDITOR_FIELD_CLASS}`;
 
   return (
-    <label className={`space-y-1 text-xs ${field.wide ? 'sm:col-span-2' : ''}`}>
+    <label className={`space-y-1.5 text-xs ${field.wide ? 'sm:col-span-2' : ''}`}>
       {field.label}
       {field.multiline ? (
         <Textarea value={value} onChange={(event) => onChange(event.target.value)} className={className} />

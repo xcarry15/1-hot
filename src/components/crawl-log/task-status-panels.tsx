@@ -35,7 +35,7 @@ interface TaskStatusPanelsProps {
   onRetryFailedSources: () => void
 }
 
-const TASK_STAGE_CLASS = 'inline-flex h-6 items-center gap-1 border px-2 text-[11px]'
+const TASK_STAGE_CLASS = 'inline-flex h-6 items-center gap-1 rounded border px-2 text-[11px]'
 
 export const TaskStatusPanels = memo(function TaskStatusPanels({
   activeTaskView,
@@ -52,10 +52,10 @@ export const TaskStatusPanels = memo(function TaskStatusPanels({
   return (
     <>
       {activeTaskView && progressView?.isRunning && (
-        <div className="space-y-2 border bg-background px-3 py-2" aria-label="当前任务进度">
+        <div className="space-y-2 rounded-lg border border-border bg-background px-3 py-2.5" aria-label="当前任务进度">
           <div className="flex min-w-0 items-center gap-2 text-xs">
             <span className="font-medium">当前任务</span>
-            <Badge variant="outline" className="h-5 rounded-none px-1.5 text-[10px]">
+            <Badge variant="outline" className="h-5 rounded px-1.5 text-[10px]">
               {activeTaskView.taskLabel}
             </Badge>
             {activeTaskView.targetLabel && (
@@ -78,8 +78,8 @@ export const TaskStatusPanels = memo(function TaskStatusPanels({
                   className={`${TASK_STAGE_CLASS} ${stage.state === 'done'
                     ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
                     : stage.state === 'running'
-                      ? 'border-blue-300 bg-blue-50 font-medium text-blue-700'
-                      : 'border-border bg-muted/30 text-muted-foreground'}`}
+                      ? 'border-blue-200 bg-blue-50 font-medium text-blue-700'
+                      : 'border-border bg-muted/40 text-muted-foreground'}`}
                   aria-current={stage.state === 'running' ? 'step' : undefined}
                 >
                   {stage.state === 'done' ? (
@@ -106,9 +106,9 @@ export const TaskStatusPanels = memo(function TaskStatusPanels({
                 {progressView.pct}%
               </span>
             )}
-            <div className="h-1.5 flex-1 overflow-hidden rounded-none bg-muted">
+            <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
               <div
-                className={`h-full rounded-none bg-primary transition-[width] duration-300 ease-out ${progressView.pct == null ? 'w-1/3 animate-pulse' : ''}`}
+                className={`h-full rounded-full bg-primary transition-[width] duration-300 ease-out ${progressView.pct == null ? 'w-1/3 animate-pulse' : ''}`}
                 style={progressView.pct == null ? undefined : { width: `${progressView.pct}%` }}
                 role="progressbar"
                 aria-valuenow={progressView.pct ?? undefined}
@@ -126,7 +126,7 @@ export const TaskStatusPanels = memo(function TaskStatusPanels({
       )}
 
       {latestJobFailure && (
-        <div className="flex min-w-0 items-start gap-2 border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive" role="alert">
+        <div className="flex min-w-0 items-start gap-2 rounded-lg border border-red-200 bg-red-50/70 px-3 py-2 text-xs text-red-700" role="alert">
           <XCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
           <span className="shrink-0 font-medium">任务失败</span>
           <span className="min-w-0 break-words text-destructive/90">{latestJobFailure}</span>
@@ -134,20 +134,20 @@ export const TaskStatusPanels = memo(function TaskStatusPanels({
       )}
 
       {hasFailures && (
-        <div className="flex flex-wrap items-center gap-2 border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg border border-amber-200 bg-amber-50/80 px-3 py-2 text-xs text-amber-800">
           <span className="font-medium">异常摘要</span>
           {failedSourcesCount > 0 && <span>{failedSourcesCount} 个数据源失败</span>}
           {autoRetryArticles > 0 && <span>自动恢复中 {autoRetryArticles} 篇</span>}
-          {failedArticles > 0 && <span>需人工处理 {failedArticles} 篇；当前列表已包含全部技术待办</span>}
+          {failedArticles > 0 && <span>需人工处理 <b className="font-semibold">{failedArticles}</b> 篇</span>}
           {failedSourcesCount > 0 && (
             <Button
               size="sm"
               variant="outline"
-              className="ml-auto h-7 border-amber-300 px-2 text-xs text-amber-900"
+              className="ml-auto h-7 border-amber-300 bg-white px-2.5 text-xs text-amber-900 hover:bg-amber-50"
               disabled={isOperationBusy}
               onClick={() => void onRetryFailedSources()}
             >
-              一键重试异常源
+              重试异常源
             </Button>
           )}
         </div>

@@ -215,17 +215,17 @@ export default function PushLogPanel({ active = true, refreshToken = 0, startAt 
   }
 
   return (
-    <Card className="h-[372px] max-h-[372px] overflow-hidden rounded-none py-0 shadow-none">
-      <CardContent className="p-2">
-        <div className="mb-1 flex flex-wrap items-center gap-1">
+    <Card className="h-[400px] max-h-[400px] overflow-hidden">
+      <CardContent className="p-4">
+        <div className="mb-3 flex flex-wrap items-center gap-1.5">
           <div className="mr-2 shrink-0">
-            <h3 className="text-sm font-medium">推送记录</h3>
-            <p className="text-[10px] text-muted-foreground">
-              {stats ? `当前范围 ${stats.status.all} 条 · 成功 ${stats.status.success} · 失败 ${stats.status.failure}` : '当前范围内的 Webhook 投递结果'}
+            <h3 className="text-sm font-semibold">推送记录</h3>
+            <p className="text-[11px] text-muted-foreground">
+              {stats ? `共 ${stats.status.all} 条 · 成功 ${stats.status.success} · 失败 ${stats.status.failure}` : '当前范围投递结果'}
             </p>
           </div>
           <Select value={statusFilter} onValueChange={(value) => updateFilter(setStatusFilter, value)}>
-            <SelectTrigger className="h-7 w-[90px] rounded-none border-border bg-transparent text-[11px] shadow-none focus:ring-1"><SelectValue placeholder="结果" /></SelectTrigger>
+            <SelectTrigger className="h-8 w-[96px] text-xs"><SelectValue placeholder="结果" /></SelectTrigger>
             <SelectContent className="rounded-none shadow-sm">
               <SelectItem value="all">全部</SelectItem>
               <SelectItem value="success">成功</SelectItem>
@@ -233,14 +233,14 @@ export default function PushLogPanel({ active = true, refreshToken = 0, startAt 
             </SelectContent>
           </Select>
           <Select value={sourceFilter} onValueChange={(value) => updateFilter(setSourceFilter, value)}>
-            <SelectTrigger className="h-7 w-[130px] rounded-none border-border bg-transparent text-[11px] shadow-none focus:ring-1"><SelectValue placeholder="数据源" /></SelectTrigger>
+            <SelectTrigger className="h-8 w-[136px] text-xs"><SelectValue placeholder="数据源" /></SelectTrigger>
             <SelectContent className="rounded-none shadow-sm">
               <SelectItem value="all">全部数据源</SelectItem>
               {stats?.sources.map((source) => <SelectItem key={source.name} value={source.name}>{source.name} ({source.count})</SelectItem>)}
             </SelectContent>
           </Select>
           <Select value={webhookFilter} onValueChange={(value) => updateFilter(setWebhookFilter, value)}>
-            <SelectTrigger className="h-7 w-[130px] rounded-none border-border bg-transparent text-[11px] shadow-none focus:ring-1"><SelectValue placeholder="推送方式" /></SelectTrigger>
+            <SelectTrigger className="h-8 w-[136px] text-xs"><SelectValue placeholder="推送方式" /></SelectTrigger>
             <SelectContent className="rounded-none shadow-sm">
               <SelectItem value="all">全部方式</SelectItem>
               {stats?.webhooks.map((webhook) => <SelectItem key={`${webhook.isEmpty}:${webhook.remark}`} value={webhook.isEmpty ? EMPTY_WEBHOOK_FILTER : toWebhookRemarkFilter(webhook.remark)}>{webhook.remark} ({webhook.count})</SelectItem>)}
@@ -249,7 +249,7 @@ export default function PushLogPanel({ active = true, refreshToken = 0, startAt 
         </div>
 
         {loadError && data && (
-          <div role="alert" className="mb-1.5 flex items-center justify-between gap-2 border border-amber-200 bg-amber-50 px-2 py-1.5 text-xs text-amber-800">
+          <div role="alert" className="mb-2 flex items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
             <span>推送记录刷新失败，当前显示上次成功读取的结果。</span>
             <Button size="sm" variant="outline" onClick={() => void fetchLogs()} disabled={loading} className="h-6 shrink-0 px-2 text-[11px]">
               {loading ? <Loader2 className="mr-1 h-3 w-3 animate-spin" /> : null}
@@ -273,37 +273,37 @@ export default function PushLogPanel({ active = true, refreshToken = 0, startAt 
           />
         ) : data && data.items.length > 0 ? (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[680px] whitespace-nowrap border-collapse text-[11px]">
+            <table className="w-full min-w-[680px] whitespace-nowrap border-collapse text-xs">
               <thead>
-                <tr className="border-b text-left text-[11px] text-muted-foreground">
-                  <th className="px-1.5 py-1 font-medium">推送时间</th>
-                  <th className="px-1.5 py-1 font-medium">推送方式</th>
-                  <th className="px-1.5 py-1 font-medium">数据源 / 文章</th>
-                  <th className="px-1.5 py-1 font-medium">结果</th>
-                  <th className="px-1.5 py-1 font-medium">重试</th>
-                  <th className="px-1.5 py-1 font-medium">分数 / 错误</th>
+                <tr className="border-b border-border text-left text-[11px] text-muted-foreground">
+                  <th className="px-2 py-2 font-semibold">推送时间</th>
+                  <th className="px-2 py-2 font-semibold">推送方式</th>
+                  <th className="px-2 py-2 font-semibold">数据源 / 文章</th>
+                  <th className="px-2 py-2 font-semibold">结果</th>
+                  <th className="px-2 py-2 font-semibold">重试</th>
+                  <th className="px-2 py-2 font-semibold">分数 / 错误</th>
                 </tr>
               </thead>
               <tbody>
                 {data.items.map((log) => (
                   <tr key={log.id} className="border-b last:border-0" title={log.errorMessage || undefined}>
-                    <td className="px-1.5 py-1 tabular-nums">{formatPushTime(log.createdAt)}</td>
-                    <td className="w-[90px] max-w-[90px] px-1.5 py-1">
+                    <td className="px-2 py-1.5 tabular-nums">{formatPushTime(log.createdAt)}</td>
+                    <td className="w-[96px] max-w-[96px] px-2 py-1.5">
                       <div className="max-w-[90px] truncate font-medium" title={visibleWebhookValue(log.webhookTarget) || undefined}>
                         {visibleWebhookValue(log.webhookRemark) || (visibleWebhookValue(log.webhookTarget) ? '飞书 Webhook' : '')}
                         {visibleWebhookValue(log.webhookTarget) && <span className="font-normal text-muted-foreground"> · {visibleWebhookValue(log.webhookTarget)}</span>}
                       </div>
                     </td>
-                    <td className="max-w-[320px] px-1.5 py-1">
+                    <td className="max-w-[320px] px-2 py-1.5">
                       {log.article
                         ? <div className="max-w-[320px] truncate font-medium" title={log.article.title}><span className="font-normal text-muted-foreground">{log.article.source.name} · </span>{log.article.title}</div>
                         : <span className="text-muted-foreground">发送时文章已删除</span>}
                     </td>
-                    <td className="px-1.5 py-1">
-                      <Badge variant={log.status === 'success' ? 'secondary' : 'destructive'} className="px-1.5 py-0 text-[10px]">{pushStatusLabel(log.status)}</Badge>
+                    <td className="px-2 py-1.5">
+                      <Badge variant={log.status === 'success' ? 'secondary' : 'destructive'} className="px-2 py-0.5 text-[11px]">{pushStatusLabel(log.status)}</Badge>
                     </td>
-                    <td className="px-1.5 py-1 tabular-nums">{log.retryCount > 0 ? <span className="text-amber-600">{log.retryCount} 次</span> : '—'}</td>
-                    <td className="max-w-[200px] px-1.5 py-1">
+                    <td className="px-2 py-1.5 tabular-nums">{log.retryCount > 0 ? <span className="text-amber-600">{log.retryCount} 次</span> : '—'}</td>
+                    <td className="max-w-[200px] px-2 py-1.5">
                       {log.status === 'success'
                         ? <span className="tabular-nums">{log.article ? `${log.article.score} 分` : '—'}</span>
                         : <span className="truncate text-destructive" title={log.errorMessage}>{log.errorMessage || '推送失败'}</span>}
@@ -318,11 +318,11 @@ export default function PushLogPanel({ active = true, refreshToken = 0, startAt 
         )}
 
         {data && data.totalPages > 1 && (
-          <div className="mt-1.5 flex items-center justify-between border-t pt-1.5">
+          <div className="mt-2 flex items-center justify-between border-t border-border pt-2">
             <span className="text-[11px] text-muted-foreground">第 {data.page}/{data.totalPages} 页</span>
             <div className="flex gap-2">
-              <Button size="sm" variant="outline" className="h-7 px-2" disabled={page <= 1} onClick={() => setPage((value) => value - 1)} aria-label="上一页"><ChevronLeft className="h-3.5 w-3.5" /></Button>
-              <Button size="sm" variant="outline" className="h-7 px-2" disabled={page >= data.totalPages} onClick={() => setPage((value) => value + 1)} aria-label="下一页"><ChevronRight className="h-3.5 w-3.5" /></Button>
+              <Button size="sm" variant="outline" className="h-7 px-2.5" disabled={page <= 1} onClick={() => setPage((value) => value - 1)} aria-label="上一页"><ChevronLeft className="h-3.5 w-3.5" /></Button>
+              <Button size="sm" variant="outline" className="h-7 px-2.5" disabled={page >= data.totalPages} onClick={() => setPage((value) => value + 1)} aria-label="下一页"><ChevronRight className="h-3.5 w-3.5" /></Button>
             </div>
           </div>
         )}

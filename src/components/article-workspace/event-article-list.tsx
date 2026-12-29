@@ -34,13 +34,13 @@ export interface EventArticleRowModel {
   onTitleClick?: () => void;
 }
 
-const CARD_CLASS = 'min-w-0 px-2 py-1.5 text-xs';
-const META_ROW_CLASS = 'mt-0.5 grid min-w-0 gap-y-0.5 text-[11px] leading-4 text-muted-foreground sm:flex sm:flex-wrap sm:items-center sm:gap-x-2';
-const ACTIONS_CLASS = 'flex min-w-0 flex-wrap items-center gap-0.5 [&>*]:flex-none';
+const CARD_CLASS = 'min-w-0 rounded-lg border border-border px-3 py-2.5 text-xs shadow-[0_1px_2px_rgba(16,24,40,0.02)]';
+const META_ROW_CLASS = 'mt-1 grid min-w-0 gap-y-0.5 text-[11px] leading-4 text-muted-foreground sm:flex sm:flex-wrap sm:items-center sm:gap-x-2.5';
+const ACTIONS_CLASS = 'flex min-w-0 flex-wrap items-center gap-1 [&>*]:flex-none';
 
 export const EventArticleList = memo(function EventArticleList({ rows }: { rows: EventArticleRowModel[] }) {
   return (
-    <div className="grid min-w-0 gap-1.5">
+    <div className="grid min-w-0 gap-2.5">
       {rows.map((row) => <EventArticleCard key={row.id} row={row} />)}
     </div>
   );
@@ -53,7 +53,7 @@ function EventArticleCard({ row }: { row: EventArticleRowModel }) {
 
   return (
     <article className={`${CARD_CLASS} ${cardToneClass(row.tone, row.highlight)}`}>
-      <div className="flex min-w-0 items-start gap-2">
+      <div className="flex min-w-0 items-start gap-2.5">
         {row.selection && <div className="mt-0.5 shrink-0">{row.selection}</div>}
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] leading-4 text-muted-foreground sm:gap-x-2">
@@ -68,7 +68,7 @@ function EventArticleCard({ row }: { row: EventArticleRowModel }) {
             </div>
           </div>
 
-          <div className="mt-0.5 flex min-w-0 items-start gap-1">
+          <div className="mt-0.5 flex min-w-0 items-start gap-1.5">
             <ScoreBadge score={row.score} variant="compact-square" />
             {row.onTitleClick ? (
               <button
@@ -132,10 +132,10 @@ function StatusText({ value }: { value: string }) {
 }
 
 function cardToneClass(tone: EventArticleRowTone, highlight?: EventArticleRowHighlight): string {
-  if (highlight === 'current') return 'border-l-2 border-l-sky-400 bg-sky-50/70';
-  if (highlight === 'selected') return 'border-l-2 border-l-amber-400 bg-amber-50/70';
-  if (highlight === 'representative') return 'border-l-2 border-l-violet-300 bg-violet-50/50';
-  if (tone === 'recommended') return 'border-l-2 border-l-sky-300 bg-sky-50/40';
-  if (tone === 'brand') return 'border-l-2 border-l-amber-300 bg-amber-50/30';
-  return 'bg-background';
+  if (highlight === 'current') return 'border-sky-200 border-l-[3px] border-l-sky-400 bg-sky-50/60';
+  if (highlight === 'selected') return 'border-amber-200 border-l-[3px] border-l-amber-400 bg-amber-50/60';
+  if (highlight === 'representative') return 'border-violet-200 border-l-[3px] border-l-violet-300 bg-violet-50/40';
+  if (tone === 'recommended') return 'border-sky-200 bg-sky-50/40';
+  if (tone === 'brand') return 'border-amber-200 bg-amber-50/30';
+  return 'bg-card';
 }

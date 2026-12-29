@@ -98,8 +98,8 @@ function SubViewSwitch<T extends string>({
   onChange: (value: T) => void
 }) {
   return (
-    <div className="mb-2 flex shrink-0 items-center gap-2 border-b bg-background px-2 py-1">
-      <div role="tablist" className="inline-flex items-center border bg-background">
+    <div className="mb-3 flex shrink-0 items-center gap-2">
+      <div role="tablist" className="inline-flex items-center rounded-lg border border-border bg-muted/60 p-0.5">
         {options.map((option) => (
           <button
             key={option.value}
@@ -107,9 +107,9 @@ function SubViewSwitch<T extends string>({
             role="tab"
             aria-selected={value === option.value}
             onClick={() => onChange(option.value)}
-            className={`border-r px-2.5 py-1 text-xs transition-colors last:border-r-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+            className={`rounded-md px-3 py-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
               value === option.value
-                ? 'bg-foreground font-medium text-background'
+                ? 'bg-card font-medium text-foreground shadow-sm'
                 : 'text-muted-foreground hover:text-foreground'
             }`}
           >
@@ -137,6 +137,7 @@ export default function SettingsTab({ active = true }: { active?: boolean }) {
 
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(false)
+  const [, setBaselineVersion] = useState(0)
   const jobBusy = useJobWriteGuard(active)
   const [saving, setSaving] = useState(false)
   const [activeTab, setActiveTab] = useState('dashboard')
@@ -365,6 +366,7 @@ export default function SettingsTab({ active = true }: { active?: boolean }) {
       settingsBaselineStateRef.current = settings
       providerBaselineRef.current = providerConfigs
       pendingRevealBaselineRef.current = null
+      setBaselineVersion((value) => value + 1)
     }
   }, [currentSettingsFingerprint, providerConfigs, settings])
 
@@ -421,9 +423,9 @@ export default function SettingsTab({ active = true }: { active?: boolean }) {
               ? '后台正在同步评分和公开状态'
               : '评分和公开状态将在当前任务结束后自动同步'
             : '',
-          aiSensitiveDirty ? 'AI 密钥未保存（尚未完成安全读取）' : '',
-          pushSensitiveDirty ? 'Webhook 未保存（尚未完成安全读取）' : '',
-          proxySensitiveDirty ? '代理未保存（尚未完成安全读取）' : '',
+          aiSensitiveDirty ? 'AI 密钥未保存（尚未完成读取）' : '',
+          pushSensitiveDirty ? 'Webhook 未保存（尚未完成读取）' : '',
+          proxySensitiveDirty ? '代理未保存（尚未完成读取）' : '',
         ].filter(Boolean).join('，')
         toast.success(details ? `设置已保存，${details}` : '设置已保存')
       }
@@ -455,7 +457,7 @@ export default function SettingsTab({ active = true }: { active?: boolean }) {
 
   if (loading) {
     return (
-      <div className="p-4 space-y-4">
+      <div className="space-y-3 p-4">
         {Array.from({ length: 4 }).map((_, i) => (
           <Skeleton key={i} className="h-20 w-full" />
         ))}
@@ -467,7 +469,7 @@ export default function SettingsTab({ active = true }: { active?: boolean }) {
     return (
       <div className="flex h-full min-h-0 flex-col items-center justify-center gap-3 p-6 text-center">
         <p className="text-sm font-medium">设置读取失败</p>
-        <p className="text-xs text-muted-foreground">为避免用默认值覆盖服务器配置，当前未开放编辑和保存。</p>
+        <p className="text-xs text-muted-foreground">为避免覆盖现有配置，暂时无法编辑和保存。</p>
         <Button type="button" variant="outline" size="sm" onClick={() => void loadSettingsTab()}>重新读取</Button>
       </div>
     )
@@ -476,12 +478,12 @@ export default function SettingsTab({ active = true }: { active?: boolean }) {
   return (
     // 关键:min-h-0 让 flex 子项可以收缩到 0,否则 Tabs 会被超长内容
     // (如提示词的 9 个 Textarea = 1600+px)撑爆,把底部保存按钮挤出视口。
-    <div className="settings-surface flex h-full min-h-0 flex-col text-sm">
-      <Tabs value={activeTab} onValueChange={setActiveTab} className="flex min-h-0 flex-1 flex-col overflow-hidden bg-muted/20 [&_[data-slot=button]]:rounded-none [&_[data-slot=button]]:shadow-none [&_[data-slot=input]]:rounded-none [&_[data-slot=input]]:shadow-none [&_[data-slot=textarea]]:rounded-none [&_[data-slot=textarea]]:shadow-none [&_[data-slot=select-trigger]]:rounded-none [&_[data-slot=select-trigger]]:shadow-none [&_[data-slot=badge]]:rounded-none [&_[data-slot=card]]:rounded-none [&_[data-slot=card]]:bg-background [&_[data-slot=card]]:shadow-none">
+    <div className="settings-surface flex h-full min-h-0 flex-col bg-background text-[13px]">
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background">
         {/* 移动端横向滚动；桌面端自然展示全部 tab */}
-        <div className="shrink-0 overflow-x-auto border-b bg-background px-2 pt-1 [&::-webkit-scrollbar]:hidden">
+        <div className="shrink-0 overflow-x-auto border-b border-border bg-card px-2 [&::-webkit-scrollbar]:hidden sm:px-3">
           <TabsList
-            className="h-8 flex-nowrap rounded-none bg-transparent p-0"
+            className="h-11 flex-nowrap gap-0.5 rounded-none bg-transparent p-0"
             onMouseOver={(event) => {
               const value = (event.target as HTMLElement).closest<HTMLElement>('[data-value]')?.dataset.value
               if (value) void sectionLoaders[value]?.()
@@ -491,20 +493,20 @@ export default function SettingsTab({ active = true }: { active?: boolean }) {
               if (value) void sectionLoaders[value]?.()
             }}
           >
-            <TabsTrigger value="dashboard" data-value="dashboard" className="h-7 rounded-none border-0 border-b-2 px-3 text-xs shadow-none data-[state=active]:border-foreground data-[state=active]:shadow-none">数据看板</TabsTrigger>
-            <TabsTrigger value="public" data-value="public" className="h-7 rounded-none border-0 border-b-2 px-3 text-xs shadow-none data-[state=active]:border-foreground data-[state=active]:shadow-none">公开</TabsTrigger>
-            <TabsTrigger value="sources" data-value="sources" className="h-7 rounded-none border-0 border-b-2 px-3 text-xs shadow-none data-[state=active]:border-foreground data-[state=active]:shadow-none">源管理</TabsTrigger>
-            <TabsTrigger value="keywords" data-value="keywords" className="h-7 rounded-none border-0 border-b-2 px-3 text-xs shadow-none data-[state=active]:border-foreground data-[state=active]:shadow-none">关键词</TabsTrigger>
-            <TabsTrigger value="ai-model" data-value="ai-model" className="h-7 rounded-none border-0 border-b-2 px-3 text-xs shadow-none data-[state=active]:border-foreground data-[state=active]:shadow-none">AI 模型</TabsTrigger>
-            <TabsTrigger value="prompts" data-value="prompts" className="h-7 rounded-none border-0 border-b-2 px-3 text-xs shadow-none data-[state=active]:border-foreground data-[state=active]:shadow-none">提示词</TabsTrigger>
-            <TabsTrigger value="push" data-value="push" className="h-7 rounded-none border-0 border-b-2 px-3 text-xs shadow-none data-[state=active]:border-foreground data-[state=active]:shadow-none">推送</TabsTrigger>
-            <TabsTrigger value="proxy" data-value="proxy" className="h-7 rounded-none border-0 border-b-2 px-3 text-xs shadow-none data-[state=active]:border-foreground data-[state=active]:shadow-none">代理</TabsTrigger>
-            <TabsTrigger value="data" data-value="data" className="h-7 rounded-none border-0 border-b-2 px-3 text-xs shadow-none data-[state=active]:border-foreground data-[state=active]:shadow-none">运维</TabsTrigger>
-            <TabsTrigger value="tools" data-value="tools" className="h-7 rounded-none border-0 border-b-2 px-3 text-xs shadow-none data-[state=active]:border-foreground data-[state=active]:shadow-none">工具中心</TabsTrigger>
+            <TabsTrigger value="dashboard" data-value="dashboard" className="h-11 rounded-none border-0 border-b-2 border-transparent px-2.5 text-[13px] text-muted-foreground transition-colors hover:text-foreground data-[state=active]:border-foreground data-[state=active]:font-semibold data-[state=active]:text-foreground sm:px-3">数据看板</TabsTrigger>
+            <TabsTrigger value="public" data-value="public" className="h-11 rounded-none border-0 border-b-2 border-transparent px-2.5 text-[13px] text-muted-foreground transition-colors hover:text-foreground data-[state=active]:border-foreground data-[state=active]:font-semibold data-[state=active]:text-foreground sm:px-3">公开</TabsTrigger>
+            <TabsTrigger value="sources" data-value="sources" className="h-11 rounded-none border-0 border-b-2 border-transparent px-2.5 text-[13px] text-muted-foreground transition-colors hover:text-foreground data-[state=active]:border-foreground data-[state=active]:font-semibold data-[state=active]:text-foreground sm:px-3">源管理</TabsTrigger>
+            <TabsTrigger value="keywords" data-value="keywords" className="h-11 rounded-none border-0 border-b-2 border-transparent px-2.5 text-[13px] text-muted-foreground transition-colors hover:text-foreground data-[state=active]:border-foreground data-[state=active]:font-semibold data-[state=active]:text-foreground sm:px-3">关键词</TabsTrigger>
+            <TabsTrigger value="ai-model" data-value="ai-model" className="h-11 rounded-none border-0 border-b-2 border-transparent px-2.5 text-[13px] text-muted-foreground transition-colors hover:text-foreground data-[state=active]:border-foreground data-[state=active]:font-semibold data-[state=active]:text-foreground sm:px-3">AI 模型</TabsTrigger>
+            <TabsTrigger value="prompts" data-value="prompts" className="h-11 rounded-none border-0 border-b-2 border-transparent px-2.5 text-[13px] text-muted-foreground transition-colors hover:text-foreground data-[state=active]:border-foreground data-[state=active]:font-semibold data-[state=active]:text-foreground sm:px-3">提示词</TabsTrigger>
+            <TabsTrigger value="push" data-value="push" className="h-11 rounded-none border-0 border-b-2 border-transparent px-2.5 text-[13px] text-muted-foreground transition-colors hover:text-foreground data-[state=active]:border-foreground data-[state=active]:font-semibold data-[state=active]:text-foreground sm:px-3">推送</TabsTrigger>
+            <TabsTrigger value="proxy" data-value="proxy" className="h-11 rounded-none border-0 border-b-2 border-transparent px-2.5 text-[13px] text-muted-foreground transition-colors hover:text-foreground data-[state=active]:border-foreground data-[state=active]:font-semibold data-[state=active]:text-foreground sm:px-3">代理</TabsTrigger>
+            <TabsTrigger value="data" data-value="data" className="h-11 rounded-none border-0 border-b-2 border-transparent px-2.5 text-[13px] text-muted-foreground transition-colors hover:text-foreground data-[state=active]:border-foreground data-[state=active]:font-semibold data-[state=active]:text-foreground sm:px-3">运维</TabsTrigger>
+            <TabsTrigger value="tools" data-value="tools" className="h-11 rounded-none border-0 border-b-2 border-transparent px-2.5 text-[13px] text-muted-foreground transition-colors hover:text-foreground data-[state=active]:border-foreground data-[state=active]:font-semibold data-[state=active]:text-foreground sm:px-3">工具中心</TabsTrigger>
           </TabsList>
         </div>
 
-        <TabsContent value="dashboard" className="flex-1 m-0 min-h-0 flex flex-col overflow-hidden px-2 pb-2">
+        <TabsContent value="dashboard" className="m-0 flex min-h-0 flex-1 flex-col overflow-hidden px-3 pb-3 pt-3">
           <SubViewSwitch
             value={dashboardView}
             options={[{ value: 'content', label: '内容概览' }, { value: 'analytics', label: '访问统计' }]}
@@ -517,11 +519,11 @@ export default function SettingsTab({ active = true }: { active?: boolean }) {
           </div>
         </TabsContent>
 
-        <TabsContent value="public" className="m-0 min-h-0 flex-1 overflow-auto px-2 pb-2">
+        <TabsContent value="public" className="m-0 min-h-0 flex-1 overflow-auto px-3 pb-3 pt-3">
           <PublicTab settings={settings} setSettings={setSettings} />
         </TabsContent>
 
-        <TabsContent value="data" className="m-0 min-h-0 flex-1 flex flex-col overflow-hidden px-2 pb-2">
+        <TabsContent value="data" className="m-0 flex min-h-0 flex-1 flex-col overflow-hidden px-3 pb-3 pt-3">
           <SubViewSwitch
             value={opsView}
             options={[{ value: 'cleanup', label: '数据清理' }, { value: 'backup', label: '备份恢复' }]}
@@ -538,7 +540,7 @@ export default function SettingsTab({ active = true }: { active?: boolean }) {
           <SourcesManagement settings={settings} setSettings={setSettings} />
         </TabsContent>
 
-        <TabsContent value="ai-model" className="m-0 min-h-0 flex-1 overflow-auto px-2 pb-2">
+        <TabsContent value="ai-model" className="m-0 min-h-0 flex-1 overflow-auto px-3 pb-3 pt-3">
           <AiModelTab
             settings={settings}
             setSettings={setSettings}
@@ -549,11 +551,11 @@ export default function SettingsTab({ active = true }: { active?: boolean }) {
           />
         </TabsContent>
 
-        <TabsContent value="prompts" className="m-0 min-h-0 flex-1 overflow-auto px-2 pb-2">
+        <TabsContent value="prompts" className="m-0 min-h-0 flex-1 overflow-auto px-3 pb-3 pt-3">
           <PromptsTab settings={settings} setSettings={setSettings} />
         </TabsContent>
 
-        <TabsContent value="push" className="m-0 min-h-0 flex-1 overflow-auto px-2 pb-2">
+        <TabsContent value="push" className="m-0 min-h-0 flex-1 overflow-auto px-3 pb-3 pt-3">
           <PushTab
             settings={settings}
             setSettings={setSettings}
@@ -562,7 +564,7 @@ export default function SettingsTab({ active = true }: { active?: boolean }) {
           />
         </TabsContent>
 
-        <TabsContent value="proxy" className="m-0 min-h-0 flex-1 overflow-auto px-2 pb-2">
+        <TabsContent value="proxy" className="m-0 min-h-0 flex-1 overflow-auto px-3 pb-3 pt-3">
           <ProxyTab
             settings={settings}
             setSettings={setSettings}
@@ -583,15 +585,15 @@ export default function SettingsTab({ active = true }: { active?: boolean }) {
       </Tabs>
 
       {hasUnsavedChanges && (
-        <div className="flex shrink-0 items-center gap-2 border-t bg-background px-3 py-2">
-          <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground whitespace-nowrap">
-            <Info className="h-3.5 w-3.5" />
-            {jobBusy ? '任务运行中，暂不可保存；可在工作台停止任务' : '有未保存的设置变更'}
+        <div className="flex shrink-0 items-center gap-2 border-t border-border bg-card px-3 py-2.5 shadow-[0_-1px_4px_rgba(16,24,40,0.04)] sm:px-4">
+          <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs text-muted-foreground">
+            <Info className="h-3.5 w-3.5 shrink-0" />
+            {jobBusy ? '任务运行中，暂不可保存；可先在工作台停止任务' : '有未保存的变更'}
           </span>
           <Button
             onClick={handleSave}
             disabled={saving || jobBusy}
-            className="ml-auto h-7 gap-1.5 px-3 text-xs"
+            className="ml-auto h-8 gap-1.5 px-4 text-xs"
           >
             {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
             {saving ? '保存中...' : '保存设置'}

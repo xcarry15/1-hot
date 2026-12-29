@@ -63,13 +63,13 @@ export const ArticleWorkspaceHeader = memo(function ArticleWorkspaceHeader({
 
   return (
     <header className={WORKSPACE_SURFACE_CLASS}>
-      <div className="min-w-0 px-2.5 py-2.5 pr-10 sm:px-3 sm:pr-11">
+      <div className="min-w-0 px-4 py-4 pr-12">
         <div className="flex min-w-0 flex-col gap-2 lg:flex-row lg:items-start lg:justify-between">
           <div className="min-w-0 flex-1">
-            <h1 className="break-words text-base font-semibold leading-6 sm:text-lg">
+            <h1 className="break-words text-base font-semibold leading-6 sm:text-[17px]">
               {detail.title}
             </h1>
-            <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[11px]">
+            <div className="mt-2 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
               <span className="inline-flex items-center gap-1 whitespace-nowrap">
                 <span className="text-muted-foreground">综合</span>
                 <ScoreBadge score={detail.score} variant="compact-square" />
@@ -82,7 +82,7 @@ export const ArticleWorkspaceHeader = memo(function ArticleWorkspaceHeader({
               <InlineMetric label="事件身份置信度" value={detail.eventKeyConfidence} suffix="%" />
               <InlineMetric label="原始评分" value={detail.rawScore} />
             </div>
-            <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+            <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
               <span className="min-w-0 truncate">{detail.source.name}</span>
               <span>·</span>
               <time className="font-mono tabular-nums">
@@ -100,15 +100,15 @@ export const ArticleWorkspaceHeader = memo(function ArticleWorkspaceHeader({
                 <StatusPill tone="neutral">人工修正 {manualOverrides.length} 项</StatusPill>
               )}
             </div>
-            <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[11px]">
+            <div className="mt-2 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
               <span className="text-muted-foreground">当前结论</span>
               <StatusPill tone={currentConclusion.tone}>{currentConclusion.label}</StatusPill>
             </div>
           </div>
 
-          <div className="grid w-full shrink-0 grid-cols-2 gap-1 sm:flex sm:w-auto sm:flex-wrap">
+          <div className="grid w-full shrink-0 grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap">
             <a
-              className={`inline-flex items-center justify-center gap-1 border bg-background hover:bg-muted ${WORKSPACE_ACTION_CLASS}`}
+              className={`inline-flex items-center justify-center gap-1.5 ${WORKSPACE_ACTION_CLASS}`}
               href={detail.url}
               target="_blank"
               rel="noreferrer"
@@ -128,8 +128,8 @@ export const ArticleWorkspaceHeader = memo(function ArticleWorkspaceHeader({
         </div>
       </div>
 
-      <div className="space-y-1.5 border-t border-border/60 bg-muted/10 px-2.5 py-2 text-xs sm:px-3">
-        <div className="grid min-w-0 grid-cols-2 gap-x-3 gap-y-1 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="space-y-2.5 border-t border-border bg-muted/20 px-4 py-3 text-xs">
+        <div className="grid min-w-0 grid-cols-2 gap-x-4 gap-y-1.5 sm:grid-cols-2 lg:grid-cols-4">
           <MetaRow label="品牌" value={brands.join('、') || '—'} />
           <MetaRow label="正文文字数" value={`${contentLength.toLocaleString('zh-CN')} 字`} mono />
           <MetaRow label="公开浏览" value={detail.viewCount.toLocaleString('zh-CN')} mono />
@@ -143,32 +143,28 @@ export const ArticleWorkspaceHeader = memo(function ArticleWorkspaceHeader({
           )}
           <MetaRow label="来源类型" value={detail.source.type} />
           <MetaRow label="人工修正" value={detail.manualCorrectedAt ? fullTimeLabel(detail.manualCorrectedAt) : '无'} />
-          <div className="col-span-2 min-w-0 sm:col-span-2">
+          <div className="col-span-2 min-w-0 sm:col-span-2 lg:col-span-4">
             <MetaRow label="事件键" value={detail.eventKey || '—'} mono />
           </div>
         </div>
 
-        <div className="grid min-w-0 grid-cols-2 gap-x-3 gap-y-1 text-[11px] text-muted-foreground sm:flex sm:items-center sm:gap-x-3">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
           <span className="min-w-0 truncate" title={fullTimeLabel(detail.createdAt)}>创建 {fullTimeLabel(detail.createdAt)}</span>
           <span className="min-w-0 truncate" title={fullTimeLabel(detail.updatedAt)}>更新 {fullTimeLabel(detail.updatedAt)}</span>
           <span className="min-w-0 truncate" title={fullTimeLabel(detail.clusteredAt)}>聚类 {fullTimeLabel(detail.clusteredAt)}</span>
-        </div>
-
-        <div className="grid min-w-0 grid-cols-2 gap-x-3 gap-y-1 text-[11px] text-muted-foreground sm:grid-cols-[auto_minmax(0,1fr)]">
-          <span className="min-w-0 truncate font-mono" title={`ID ${detail.id}`}>ID {detail.id}</span>
           <a
-            className="min-w-0 cursor-pointer truncate hover:text-foreground"
+            className="min-w-0 max-w-full cursor-pointer truncate text-blue-700 underline-offset-2 hover:underline"
             href={detail.url}
             target="_blank"
             rel="noreferrer"
             title={detail.url}
           >
-            原始文章链接：{detail.url}
+            原文链接
           </a>
         </div>
 
         {issueMessages.length > 0 && (
-          <div className={`space-y-1 px-2 py-1.5 ${hasProcessingError ? 'bg-red-50/60 text-red-800' : 'bg-amber-50/70 text-amber-900'}`}>
+          <div className={`space-y-1 rounded-lg border px-3 py-2 text-xs ${hasProcessingError ? 'border-red-200 bg-red-50 text-red-800' : 'border-amber-200 bg-amber-50 text-amber-900'}`}>
             {issueMessages.map(([label, message]) => <p key={`${label}:${message}`}>{label}：{message}</p>)}
           </div>
         )}
@@ -177,7 +173,7 @@ export const ArticleWorkspaceHeader = memo(function ArticleWorkspaceHeader({
           <div className="flex flex-wrap items-center gap-1">
             <span className="mr-1 text-muted-foreground">人工覆盖</span>
             {manualOverrides.map((field) => (
-              <Badge key={field} variant="secondary" className="h-5 rounded-none px-1 text-xs">
+              <Badge key={field} variant="secondary" className="h-5 px-1.5 text-[11px]">
                 {manualFieldLabel(field)}
               </Badge>
             ))}

@@ -149,15 +149,15 @@ export function TopViewedArticlesCard({
   const maxViews = Math.max(1, ...articles.map((article) => article.viewCount))
 
   return (
-    <Card className="rounded-none py-0 shadow-none">
-      <CardContent className="p-2">
+    <Card>
+      <CardContent className="p-4">
         <div className="mb-1 flex items-center justify-between gap-2">
-          <h3 className="text-sm font-medium" title="点击文章打开工作台详情">公开浏览 Top 20</h3>
-          <span className="text-[10px] text-muted-foreground">{articles.length}/20 篇</span>
+          <h3 className="text-sm font-semibold" title="点击文章打开工作台详情">公开浏览 Top 20</h3>
+          <span className="text-[11px] text-muted-foreground">{articles.length}/20 篇</span>
         </div>
         {articles.length > 0 ? (
           <div className="max-h-[420px] overflow-auto pr-1">
-            <div className="grid min-w-[360px] grid-cols-[1.5rem_minmax(0,1fr)_6.25rem_2.5rem_3.5rem] items-center gap-2 border-b px-1.5 py-1 text-[10px] text-muted-foreground">
+            <div className="grid min-w-[360px] grid-cols-[1.5rem_minmax(0,1fr)_6.25rem_2.5rem_3.5rem] items-center gap-2 border-b border-border px-2 py-1.5 text-[11px] text-muted-foreground">
               <span />
               <span>文章</span>
               <span>发布时间</span>
@@ -170,13 +170,13 @@ export function TopViewedArticlesCard({
                 <button
                   key={article.id}
                   type="button"
-                  className="group relative grid min-h-7 w-full min-w-[360px] grid-cols-[1.5rem_minmax(0,1fr)_6.25rem_2.5rem_3.5rem] items-center gap-2 overflow-hidden border-b border-border/40 px-1.5 py-1 text-left text-[11px] hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-ring"
+                  className="group relative grid min-h-8 w-full min-w-[360px] grid-cols-[1.5rem_minmax(0,1fr)_6.25rem_2.5rem_3.5rem] items-center gap-2 overflow-hidden border-b border-border/60 px-2 py-1.5 text-left text-xs transition-colors hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-ring"
                   onClick={() => onArticleClick(article.id)}
                   title={`${article.title} · ${article.sourceName} · 发布时间 ${formatPublishedAt(article.publishedAt)} · ${article.score} 分 · ${formatNumber(article.viewCount)} 次公开浏览`}
                 >
                   <span className="z-10 w-6 shrink-0 text-right tabular-nums text-muted-foreground">{index + 1}</span>
                   <span
-                    className="absolute inset-y-0 left-9 bg-primary/10 transition-[width] group-hover:bg-primary/15"
+                    className="absolute inset-y-0 left-9 bg-primary/[0.07] transition-[width] group-hover:bg-primary/10"
                     style={{ width: `${width}%` }}
                     aria-hidden="true"
                   />
@@ -225,28 +225,28 @@ export function AiInvocationCard({
   stats: DashboardAnalytics['ai']
 }) {
   return (
-    <Card className="rounded-none py-0 shadow-none">
-      <CardContent className="p-2">
+    <Card>
+      <CardContent className="p-4">
         <div className="mb-1 flex items-center justify-between gap-2">
-          <h3 className="text-sm font-medium">AI 处理统计</h3>
-          <span className="text-[10px] text-muted-foreground">上游调用与文章状态分开展示</span>
+          <h3 className="text-sm font-semibold">AI 处理统计</h3>
+          <span className="text-[11px] text-muted-foreground">上游调用与文章状态</span>
         </div>
         <div className="mb-1 text-[10px] text-muted-foreground">上游请求 · 所选时间范围</div>
-        <div className="grid grid-cols-2 gap-px border bg-border sm:grid-cols-4">
-          <div className="flex items-center justify-between gap-2 bg-background px-2 py-1.5"><span className="text-[10px] text-muted-foreground">调用</span><strong className="text-sm tabular-nums">{formatNumber(stats.total)}</strong></div>
-          <div className="flex items-center justify-between gap-2 bg-background px-2 py-1.5"><span className="text-[10px] text-muted-foreground">成功率</span><strong className={`text-sm tabular-nums ${stats.failed > 0 ? 'text-amber-600' : 'text-emerald-600'}`}>{formatPercent(stats.successRate)}</strong></div>
-          <div className="flex items-center justify-between gap-2 bg-background px-2 py-1.5"><span className="text-[10px] text-muted-foreground">请求失败</span><strong className={`text-sm tabular-nums ${stats.failed > 0 ? 'text-red-600' : ''}`}>{formatNumber(stats.failed)}</strong></div>
-          <div className="flex items-center justify-between gap-2 bg-background px-2 py-1.5"><span className="text-[10px] text-muted-foreground">平均耗时</span><strong className="text-sm tabular-nums">{formatAiDuration(stats.averageDurationMs)}</strong></div>
+        <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-border bg-border sm:grid-cols-4">
+          <div className="flex items-center justify-between gap-2 bg-card px-2.5 py-2"><span className="text-[11px] text-muted-foreground">调用</span><strong className="text-sm font-semibold tabular-nums">{formatNumber(stats.total)}</strong></div>
+          <div className="flex items-center justify-between gap-2 bg-card px-2.5 py-2"><span className="text-[11px] text-muted-foreground">成功率</span><strong className={`text-sm tabular-nums ${stats.failed > 0 ? 'text-amber-600' : 'text-emerald-600'}`}>{formatPercent(stats.successRate)}</strong></div>
+          <div className="flex items-center justify-between gap-2 bg-card px-2.5 py-2"><span className="text-[11px] text-muted-foreground">请求失败</span><strong className={`text-sm tabular-nums ${stats.failed > 0 ? 'text-red-600' : ''}`}>{formatNumber(stats.failed)}</strong></div>
+          <div className="flex items-center justify-between gap-2 bg-card px-2.5 py-2"><span className="text-[11px] text-muted-foreground">平均耗时</span><strong className="text-sm font-semibold tabular-nums">{formatAiDuration(stats.averageDurationMs)}</strong></div>
         </div>
         {stats.failuresByKind.length > 0 && (
-          <div className="mt-1 border px-2 py-1 text-[10px] text-muted-foreground">
+          <div className="mt-2 rounded-md border border-border bg-muted/20 px-2.5 py-1.5 text-[11px] text-muted-foreground">
             失败类型：{stats.failuresByKind.map((item) => `${aiErrorKindLabel(item.kind)} ${formatNumber(item.count)}`).join(' · ')}
           </div>
         )}
         {stats.byProvider.length > 0 ? (
-          <div className="mt-1 divide-y border text-[11px]">
+          <div className="mt-2 divide-y divide-border/70 overflow-hidden rounded-lg border border-border text-xs">
             {stats.byProvider.map((item) => (
-              <div key={`${item.provider}:${item.model}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-2 py-1.5">
+              <div key={`${item.provider}:${item.model}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-2.5 py-2">
                 <span className="font-medium">{aiProviderLabel(item.provider)}</span>
                 <span className="min-w-0 flex-1 truncate text-muted-foreground" title={item.model}>{item.model}</span>
                 <span className="tabular-nums">{formatNumber(item.total)} 次</span>
@@ -255,31 +255,30 @@ export function AiInvocationCard({
             ))}
           </div>
         ) : (
-          <div className="border border-t-0 py-2 text-center text-[11px] text-muted-foreground">当前范围暂无 AI 调用</div>
+          <div className="mt-2 rounded-lg border border-border py-3 text-center text-xs text-muted-foreground">当前范围暂无 AI 调用</div>
         )}
-        <div className="mt-2 border-t pt-1.5">
+        <div className="mt-3 border-t border-border pt-3">
           <div className="mb-1 flex flex-wrap items-center justify-between gap-x-2">
-            <h4 className="text-[11px] font-medium">文章处理与队列</h4>
-            <span className="text-[10px] text-muted-foreground">Job 按创建时间 · 队列为当前状态</span>
+            <h4 className="text-xs font-semibold">文章处理与队列</h4>
+            <span className="text-[11px] text-muted-foreground">任务按创建时间 · 队列为当前状态</span>
           </div>
           {stats.processing.period ? (
             <div className="grid grid-cols-2 gap-px border bg-border sm:grid-cols-4">
-              <div className="flex items-center justify-between gap-2 bg-background px-2 py-1.5"><span className="text-[10px] text-muted-foreground">AI 阶段失败</span><strong className="text-sm tabular-nums">{formatNumber(stats.processing.period.failedAttempts)}</strong></div>
-              <div className="flex items-center justify-between gap-2 bg-background px-2 py-1.5"><span className="text-[10px] text-muted-foreground">延期次数</span><strong className="text-sm tabular-nums">{formatNumber(stats.processing.period.deferredOccurrences)}</strong></div>
-              <div className="flex items-center justify-between gap-2 bg-background px-2 py-1.5"><span className="text-[10px] text-muted-foreground">Provider 暂停 Job</span><strong className="text-sm tabular-nums">{formatNumber(stats.processing.period.providerPausedJobs)}</strong></div>
-              <div className="flex items-center justify-between gap-2 bg-background px-2 py-1.5"><span className="text-[10px] text-muted-foreground">Job 终态失败</span><strong className="text-sm tabular-nums">{formatNumber(stats.processing.period.failedJobs)}</strong></div>
+              <div className="flex items-center justify-between gap-2 bg-card px-2.5 py-2"><span className="text-[11px] text-muted-foreground">AI 阶段失败</span><strong className="text-sm font-semibold tabular-nums">{formatNumber(stats.processing.period.failedAttempts)}</strong></div>
+              <div className="flex items-center justify-between gap-2 bg-card px-2.5 py-2"><span className="text-[11px] text-muted-foreground">延期次数</span><strong className="text-sm font-semibold tabular-nums">{formatNumber(stats.processing.period.deferredOccurrences)}</strong></div>
+              <div className="flex items-center justify-between gap-2 bg-card px-2.5 py-2"><span className="text-[11px] text-muted-foreground">Provider 暂停 Job</span><strong className="text-sm font-semibold tabular-nums">{formatNumber(stats.processing.period.providerPausedJobs)}</strong></div>
+              <div className="flex items-center justify-between gap-2 bg-card px-2.5 py-2"><span className="text-[11px] text-muted-foreground">任务最终失败</span><strong className="text-sm font-semibold tabular-nums">{formatNumber(stats.processing.period.failedJobs)}</strong></div>
             </div>
           ) : (
-            <div className="border px-2 py-1.5 text-[10px] text-muted-foreground">历史 Job 统计无法按单个数据源拆分；当前文章队列已按所选数据源筛选。</div>
+            <div className="rounded-md border border-border bg-muted/20 px-2.5 py-2 text-[11px] text-muted-foreground">历史任务无法按数据源拆分；当前队列已按所选数据源筛选。</div>
           )}
-          <div className="mt-1 grid grid-cols-2 gap-px border bg-border sm:grid-cols-4">
-            <div className="flex items-center justify-between gap-2 bg-background px-2 py-1.5"><span className="text-[10px] text-muted-foreground">可立即执行</span><strong className="text-sm tabular-nums">{formatNumber(stats.processing.current.ready)}</strong></div>
-            <div className="flex items-center justify-between gap-2 bg-background px-2 py-1.5"><span className="text-[10px] text-muted-foreground">冷却等待</span><strong className="text-sm tabular-nums">{formatNumber(stats.processing.current.cooling)}</strong></div>
-            <div className="flex items-center justify-between gap-2 bg-background px-2 py-1.5"><span className="text-[10px] text-muted-foreground">失败待重试</span><strong className="text-sm tabular-nums">{formatNumber(stats.processing.current.failed)}</strong></div>
-            <div className="flex items-center justify-between gap-2 bg-background px-2 py-1.5"><span className="text-[10px] text-muted-foreground">连续失败已放弃</span><strong className="text-sm tabular-nums">{formatNumber(stats.processing.current.abandoned)}</strong></div>
+          <div className="mt-2 grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-border bg-border sm:grid-cols-4">
+            <div className="flex items-center justify-between gap-2 bg-card px-2.5 py-2"><span className="text-[11px] text-muted-foreground">可立即执行</span><strong className="text-sm font-semibold tabular-nums">{formatNumber(stats.processing.current.ready)}</strong></div>
+            <div className="flex items-center justify-between gap-2 bg-card px-2.5 py-2"><span className="text-[11px] text-muted-foreground">冷却等待</span><strong className="text-sm font-semibold tabular-nums">{formatNumber(stats.processing.current.cooling)}</strong></div>
+            <div className="flex items-center justify-between gap-2 bg-card px-2.5 py-2"><span className="text-[11px] text-muted-foreground">失败待重试</span><strong className="text-sm font-semibold tabular-nums">{formatNumber(stats.processing.current.failed)}</strong></div>
+            <div className="flex items-center justify-between gap-2 bg-card px-2.5 py-2"><span className="text-[11px] text-muted-foreground">连续失败已放弃</span><strong className="text-sm font-semibold tabular-nums">{formatNumber(stats.processing.current.abandoned)}</strong></div>
           </div>
-          <p className="mt-1 text-[10px] text-muted-foreground">Job 终态失败不定位具体阶段；AI 阶段失败、延期按执行次数累计，同一文章可能重复计数。</p>
-          <p className="text-[10px] text-muted-foreground">失败待重试数包含在可立即执行或冷却等待中。</p>
+          <p className="mt-2 text-[11px] leading-4 text-muted-foreground">终态失败不定位阶段；AI 失败与延期按执行次数累计。失败待重试包含在可立即执行或冷却等待中。</p>
         </div>
       </CardContent>
     </Card>
@@ -311,15 +310,15 @@ export function DailyNewArticlesCard({
   const points = articles.map((item, index) => `${getX(index)},${getY(item.count)}`).join(' ')
 
   return (
-    <Card className="min-w-0 max-w-full rounded-none py-0 shadow-none">
-      <CardContent className="min-w-0 p-2">
+    <Card className="min-w-0 max-w-full">
+      <CardContent className="min-w-0 p-4">
         <div className="mb-1 flex items-center justify-between gap-2">
-          <h3 className="text-sm font-medium">每日新增</h3>
-          <span className="text-[10px] text-muted-foreground">期间合计 {formatNumber(total)} 篇</span>
+          <h3 className="text-sm font-semibold">每日新增</h3>
+          <span className="text-[11px] text-muted-foreground">期间合计 {formatNumber(total)} 篇</span>
         </div>
         <div className="mb-1 flex items-center justify-between gap-3 text-[10px] text-muted-foreground">
           <span className="inline-flex items-center gap-1"><i className="h-1.5 w-1.5 rounded-sm bg-primary/75" />新增文章</span>
-          <span className="text-muted-foreground/75">按入库时间统计 · 单位：篇</span>
+          <span className="text-muted-foreground/80">按入库时间 · 单位：篇</span>
         </div>
         {articles.length > 0 ? (
           <div ref={setContainerElement} className="mt-1 h-[180px] min-w-0 max-w-full overflow-hidden border-b border-l px-1 pb-1 pt-2">
@@ -398,14 +397,14 @@ function DailyActivityCard({
   const axisTicks = getChartAxisTicks(chartAxisMax, plotBottom, plotHeight)
 
   return (
-    <Card className="min-w-0 max-w-full rounded-none py-0 shadow-none">
-      <CardContent className="min-w-0 p-2">
+    <Card className="min-w-0 max-w-full">
+      <CardContent className="min-w-0 p-4">
         <div className="mb-1 flex items-center justify-between gap-2">
-          <h3 className="text-sm font-medium">{title}</h3>
+          <h3 className="text-sm font-semibold">{title}</h3>
         </div>
         <div className="mb-1 flex items-center justify-between gap-3 text-[10px] text-muted-foreground">
           <span className="inline-flex items-center gap-1"><i className="h-1.5 w-1.5 rounded-sm" style={{ backgroundColor: color }} />{label}</span>
-          <span className="text-muted-foreground/75">按动作发生日 · 单位：次</span>
+          <span className="text-muted-foreground/80">按动作发生日 · 单位：次</span>
         </div>
         {articles.length > 0 ? (
           <div ref={setContainerElement} className="mt-1 h-[180px] min-w-0 max-w-full overflow-hidden border-b border-l px-1 pb-1 pt-2">
@@ -455,7 +454,7 @@ export function DailyPublicArticlesCard({
 }: {
   articles: DashboardAnalytics['dailyNewArticles']
 }) {
-  return <DailyActivityCard articles={articles} metric="publicCount" title="每日公开" label="公开事件" color="hsl(160 84% 39%)" emptyText="暂无公开数据" />
+  return <DailyActivityCard articles={articles} metric="publicCount" title="每日公开" label="公开事件" color="hsl(160 52% 42%)" emptyText="暂无公开数据" />
 }
 
 export function DailyPushedArticlesCard({
@@ -463,7 +462,7 @@ export function DailyPushedArticlesCard({
 }: {
   articles: DashboardAnalytics['dailyNewArticles']
 }) {
-  return <DailyActivityCard articles={articles} metric="pushedCount" title="每日推送" label="推送事件" color="hsl(262 83% 58%)" emptyText="暂无推送数据" />
+  return <DailyActivityCard articles={articles} metric="pushedCount" title="每日推送" label="推送事件" color="hsl(221 60% 55%)" emptyText="暂无推送数据" />
 }
 
 export function CrawlTimeCard({
@@ -478,15 +477,15 @@ export function CrawlTimeCard({
   onPageChange,
 }: CrawlTimeCardProps) {
   return (
-    <Card className="h-[372px] max-h-[372px] overflow-hidden rounded-none py-0 shadow-none">
-      <CardContent className="p-2">
-        <div className="mb-1 flex flex-wrap items-center gap-1">
+    <Card className="h-[400px] max-h-[400px] overflow-hidden">
+      <CardContent className="p-4">
+        <div className="mb-3 flex flex-wrap items-center gap-1.5">
           <div className="mr-2 shrink-0">
-            <h3 className="text-sm font-medium">抓取记录</h3>
-            <p className="text-[10px] text-muted-foreground">共 {pagination.total} 条</p>
+            <h3 className="text-sm font-semibold">抓取记录</h3>
+            <p className="text-[11px] text-muted-foreground">共 {pagination.total} 条</p>
           </div>
           <Select value={filters.trigger} onValueChange={(value) => onTriggerChange(value as CrawlTriggerFilter)}>
-            <SelectTrigger className="h-7 w-[92px] rounded-none border-border bg-transparent text-[11px] shadow-none focus:ring-1"><SelectValue placeholder="触发方式" /></SelectTrigger>
+            <SelectTrigger className="h-8 w-[100px] text-xs"><SelectValue placeholder="触发方式" /></SelectTrigger>
             <SelectContent className="rounded-none shadow-sm">
               <SelectItem value="all">全部方式</SelectItem>
               <SelectItem value="auto">自动</SelectItem>
@@ -495,7 +494,7 @@ export function CrawlTimeCard({
             </SelectContent>
           </Select>
           <Select value={filters.status} onValueChange={(value) => onStatusChange(value as CrawlStatusFilter)}>
-            <SelectTrigger className="h-7 w-[88px] rounded-none border-border bg-transparent text-[11px] shadow-none focus:ring-1"><SelectValue placeholder="结果" /></SelectTrigger>
+            <SelectTrigger className="h-8 w-[96px] text-xs"><SelectValue placeholder="结果" /></SelectTrigger>
             <SelectContent className="rounded-none shadow-sm">
               <SelectItem value="all">全部结果</SelectItem>
               <SelectItem value="succeeded">完成</SelectItem>
@@ -508,7 +507,7 @@ export function CrawlTimeCard({
             </SelectContent>
           </Select>
           <Select value={filters.type} onValueChange={(value) => onTypeChange(value as CrawlTypeFilter)}>
-            <SelectTrigger className="h-7 w-[88px] rounded-none border-border bg-transparent text-[11px] shadow-none focus:ring-1"><SelectValue placeholder="任务类型" /></SelectTrigger>
+            <SelectTrigger className="h-8 w-[96px] text-xs"><SelectValue placeholder="任务类型" /></SelectTrigger>
             <SelectContent className="rounded-none shadow-sm">
               <SelectItem value="all">全部任务</SelectItem>
               <SelectItem value="full">全流程</SelectItem>
@@ -516,7 +515,7 @@ export function CrawlTimeCard({
             </SelectContent>
           </Select>
           <Select value={filters.sourceId} onValueChange={onSourceChange}>
-            <SelectTrigger className="h-7 w-[126px] rounded-none border-border bg-transparent text-[11px] shadow-none focus:ring-1"><SelectValue placeholder="数据源" /></SelectTrigger>
+            <SelectTrigger className="h-8 w-[132px] text-xs"><SelectValue placeholder="数据源" /></SelectTrigger>
             <SelectContent className="rounded-none shadow-sm">
               <SelectItem value="all">全部数据源</SelectItem>
               {sources.map((source) => <SelectItem key={source.id} value={source.id}>{source.name}</SelectItem>)}
@@ -526,36 +525,36 @@ export function CrawlTimeCard({
 
         {records.length > 0 ? (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[640px] whitespace-nowrap border-collapse text-[11px]">
+            <table className="w-full min-w-[640px] whitespace-nowrap border-collapse text-xs">
               <thead>
-                <tr className="border-b text-left text-[11px] text-muted-foreground">
-                  <th className="px-1.5 py-1 font-medium">开始时间</th>
-                  <th className="px-1.5 py-1 font-medium">触发方式</th>
-                  <th className="px-1.5 py-1 font-medium">任务 / 范围</th>
-                  <th className="px-1.5 py-1 font-medium">结果</th>
-                  <th className="px-1.5 py-1 font-medium">耗时</th>
-                  <th className="px-1.5 py-1 font-medium">新增</th>
+                <tr className="border-b border-border text-left text-[11px] text-muted-foreground">
+                  <th className="px-2 py-2 font-semibold">开始时间</th>
+                  <th className="px-2 py-2 font-semibold">触发方式</th>
+                  <th className="px-2 py-2 font-semibold">任务 / 范围</th>
+                  <th className="px-2 py-2 font-semibold">结果</th>
+                  <th className="px-2 py-2 font-semibold">耗时</th>
+                  <th className="px-2 py-2 font-semibold">新增</th>
                 </tr>
               </thead>
               <tbody>
                 {records.map((record) => (
                   <tr key={record.id} className="border-b last:border-0" title={record.error ?? undefined}>
-                    <td className="px-1.5 py-1 tabular-nums">{formatRecordTime(record.startedAt)}</td>
-                    <td className="px-1.5 py-1">
-                      <Badge variant={record.trigger === 'auto' ? 'secondary' : 'outline'} className={`px-1.5 py-0 text-[10px] ${record.trigger === 'manual' ? 'border-violet-200 text-violet-700' : ''}`}>
+                    <td className="px-2 py-1.5 tabular-nums">{formatRecordTime(record.startedAt)}</td>
+                    <td className="px-2 py-1.5">
+                      <Badge variant={record.trigger === 'auto' ? 'secondary' : 'outline'} className={`px-2 py-0.5 text-[11px] ${record.trigger === 'manual' ? 'border-blue-200 bg-blue-50 text-blue-700' : 'bg-muted text-muted-foreground'}`}>
                         {crawlTriggerLabel(record.trigger)}
                       </Badge>
                     </td>
-                    <td className="max-w-[260px] px-1.5 py-1">
+                    <td className="max-w-[260px] px-2 py-1.5">
                       <div className="max-w-[260px] truncate font-medium" title={record.sourceLabel}>{record.type === 'full' ? '全流程' : '采集'} · <span className="font-normal text-muted-foreground">{record.sourceLabel}</span></div>
                     </td>
-                    <td className="px-1.5 py-1">
-                      <Badge variant={record.status === 'failed' ? 'destructive' : record.status === 'succeeded' || record.status === 'completed' ? 'secondary' : 'outline'} className="px-1.5 py-0 text-[10px]">
+                    <td className="px-2 py-1.5">
+                      <Badge variant={record.status === 'failed' ? 'destructive' : record.status === 'succeeded' || record.status === 'completed' ? 'secondary' : 'outline'} className="px-2 py-0.5 text-[11px]">
                         {crawlStatusLabel(record.status)}
                       </Badge>
                     </td>
-                    <td className="px-1.5 py-1 text-muted-foreground tabular-nums">{formatDuration(record.durationMs)}</td>
-                    <td className="px-1.5 py-1 tabular-nums">{record.newArticles == null ? '—' : formatNumber(record.newArticles)}</td>
+                    <td className="px-2 py-1.5 text-muted-foreground tabular-nums">{formatDuration(record.durationMs)}</td>
+                    <td className="px-2 py-1.5 tabular-nums">{record.newArticles == null ? '—' : formatNumber(record.newArticles)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -566,11 +565,11 @@ export function CrawlTimeCard({
         )}
 
         {pagination.totalPages > 1 && (
-          <div className="mt-1.5 flex items-center justify-between border-t pt-1.5">
-            <span className="text-[11px] text-muted-foreground">第 {pagination.page}/{pagination.totalPages} 页</span>
+          <div className="mt-2 flex items-center justify-between border-t border-border pt-2">
+            <span className="text-xs text-muted-foreground">第 {pagination.page}/{pagination.totalPages} 页</span>
             <div className="flex gap-2">
-              <Button size="sm" variant="outline" className="h-7 px-2" disabled={pagination.page <= 1} onClick={() => onPageChange(pagination.page - 1)} aria-label="上一页"><ChevronLeft className="h-3.5 w-3.5" /></Button>
-              <Button size="sm" variant="outline" className="h-7 px-2" disabled={pagination.page >= pagination.totalPages} onClick={() => onPageChange(pagination.page + 1)} aria-label="下一页"><ChevronRight className="h-3.5 w-3.5" /></Button>
+              <Button size="sm" variant="outline" className="h-7 px-2.5" disabled={pagination.page <= 1} onClick={() => onPageChange(pagination.page - 1)} aria-label="上一页"><ChevronLeft className="h-3.5 w-3.5" /></Button>
+              <Button size="sm" variant="outline" className="h-7 px-2.5" disabled={pagination.page >= pagination.totalPages} onClick={() => onPageChange(pagination.page + 1)} aria-label="下一页"><ChevronRight className="h-3.5 w-3.5" /></Button>
             </div>
           </div>
         )}

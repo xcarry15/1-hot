@@ -227,12 +227,12 @@ export default function ArticleLibrarySheet({
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="right" className="w-full gap-0 p-0 [&>[data-slot=sheet-close]]:z-10 [&>[data-slot=sheet-close]]:rounded-none [&>[data-slot=sheet-close]]:bg-background sm:max-w-2xl">
-        <SheetHeader className="border-b px-4 py-3 pr-12">
+      <SheetContent side="right" className="w-full gap-0 p-0 [&>[data-slot=sheet-close]]:z-10 [&>[data-slot=sheet-close]]:bg-background sm:max-w-2xl">
+        <SheetHeader className="border-b border-border px-4 py-3.5 pr-12">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <SheetTitle className="text-base">全部文章</SheetTitle>
-              <SheetDescription>搜索历史文章；分类计数统计全库人工关注项</SheetDescription>
+              <SheetTitle className="text-base font-semibold">全部文章</SheetTitle>
+              <SheetDescription className="mt-1 text-xs">搜索历史文章，分类计数为人工关注项。</SheetDescription>
             </div>
             {(view === 'low_confidence' || view === 'cluster_review') && data?.items.length ? (
               <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
@@ -253,7 +253,7 @@ export default function ArticleLibrarySheet({
                       type="button"
                       size="sm"
                       variant="outline"
-                      className="h-8 shrink-0 px-2 text-xs"
+                      className="h-8 shrink-0 px-2.5 text-xs"
                       disabled={batchSubmitting || loading || !!error || selectedIds.size === 0}
                       onClick={() => void submitBatchConfirm()}
                       title="仅确认单篇待复核事件；达标文章可能被自动推送且不可撤回"
@@ -268,7 +268,7 @@ export default function ArticleLibrarySheet({
                     type="button"
                     size="sm"
                     variant="outline"
-                    className="h-8 shrink-0 px-2 text-xs"
+                    className="h-8 shrink-0 px-2.5 text-xs"
                     disabled={bulkLoading || loading || !!error}
                     onClick={() => void regenerateCurrentPage()}
                     title="重新调用 AI 并重新聚类，不会自动推送"
@@ -281,21 +281,21 @@ export default function ArticleLibrarySheet({
             ) : null}
           </div>
         </SheetHeader>
-        <div className="space-y-1.5 border-b p-2.5">
+        <div className="space-y-2.5 border-b border-border bg-muted/15 p-3 sm:p-4">
           <div className="flex gap-2">
             <Input
               value={searchInput}
               onChange={(event) => setSearchInput(event.target.value)}
               onKeyDown={(event) => { if (event.key === 'Enter') submitSearch() }}
               placeholder="搜索标题、正文、品牌或摘要"
-              className="h-8 rounded-none text-xs"
+              className="h-9 text-xs"
             />
-            <Button size="sm" variant="outline" className="h-8 rounded-none px-2 text-xs" onClick={submitSearch}>
+            <Button size="sm" variant="outline" className="h-9 px-3 text-xs" onClick={submitSearch}>
               <Search className="h-3.5 w-3.5" />搜索
             </Button>
             {(searchInput || search) && <Button size="sm" variant="ghost" onClick={() => { setSearchInput(''); setSearch(''); setPage(1) }}>清空</Button>}
           </div>
-          <div className="flex gap-1 overflow-x-auto">
+          <div className="flex gap-1.5 overflow-x-auto pb-0.5">
             {([
               ['all', '全部文章', null],
               ['attention', '人工关注', counts?.total],
@@ -306,7 +306,7 @@ export default function ArticleLibrarySheet({
                 key={key}
                 type="button"
                 onClick={() => { setView(key); setPage(1) }}
-                className={`h-7 shrink-0 border px-2 text-xs ${view === key ? 'border-foreground bg-foreground text-background' : 'text-muted-foreground hover:text-foreground'}`}
+                className={`h-8 shrink-0 rounded-md border px-2.5 text-xs transition-colors ${view === key ? 'border-foreground bg-foreground font-medium text-background' : 'border-border bg-card text-muted-foreground hover:text-foreground'}`}
               >
                 {label}{typeof count === 'number' ? ` (${count})` : ''}
               </button>
@@ -314,7 +314,7 @@ export default function ArticleLibrarySheet({
           </div>
         </div>
         <ScrollArea key={`${view}:${search}:${data?.page ?? 1}`} className="min-h-0 flex-1">
-          {loading && data && <p className="px-3 py-1 text-xs text-muted-foreground" role="status">更新中…</p>}
+          {loading && data && <p className="px-4 py-2 text-xs text-muted-foreground" role="status">更新中…</p>}
           {loading && !data ? (
             <div className="flex h-40 items-center justify-center text-sm text-muted-foreground"><Loader2 className="mr-2 h-4 w-4 animate-spin" />加载中</div>
           ) : error ? (
@@ -326,7 +326,7 @@ export default function ArticleLibrarySheet({
                 const selectable = view === 'cluster_review' && item.clusterStatus === 'needs_review' && item.event?.articleCount === 1
                 const failed = batchFailed.find((failure) => failure.articleId === item.id)
                 return (
-                  <div key={item.id} className="flex w-full items-start gap-2 px-3 py-2 hover:bg-muted/60">
+                  <div key={item.id} className="flex w-full items-start gap-2.5 px-4 py-3 transition-colors hover:bg-muted/40">
                     {view === 'cluster_review' && (
                       <input
                         type="checkbox"
@@ -334,7 +334,7 @@ export default function ArticleLibrarySheet({
                         checked={selectedIds.has(item.id)}
                         disabled={!selectable || batchSubmitting || loading || !!error}
                         onChange={() => toggleSelect(item.id)}
-                        className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-foreground disabled:opacity-40"
+                        className="mt-1 h-4 w-4 shrink-0 accent-foreground disabled:opacity-40"
                         title={!selectable && item.event && item.event.articleCount > 1 ? '多成员事件请用事件校准逐篇处理' : undefined}
                       />
                     )}
@@ -350,11 +350,11 @@ export default function ArticleLibrarySheet({
                     >
                       <ScoreBadge score={item.score} variant="compact-square" />
                       <span className="min-w-0 flex-1">
-                        <span className="line-clamp-1 text-xs font-medium leading-5">{item.title}</span>
+                        <span className="line-clamp-1 text-[13px] font-medium leading-5">{item.title}</span>
                         <span className="mt-1 block text-[11px] text-muted-foreground">{item.source.name} · {timeLabel(item.publishedAt ?? item.createdAt)}</span>
-                        {failed && <span className="mt-1 block text-[10px] text-destructive">确认失败：{failed.reason}</span>}
+                        {failed && <span className="mt-1 block text-[11px] text-destructive">确认失败：{failed.reason}</span>}
                       </span>
-                      {status && <span className="shrink-0 border px-1.5 py-0.5 text-[10px] text-muted-foreground">{status}</span>}
+                      {status && <span className="shrink-0 rounded border border-border bg-muted/40 px-1.5 py-0.5 text-[11px] text-muted-foreground">{status}</span>}
                     </button>
                     {view === 'low_confidence' && item.lowConfidenceReviewStatus === 'pending' && (
                       <span className="flex shrink-0 items-center gap-1 pt-0.5">
@@ -363,7 +363,7 @@ export default function ArticleLibrarySheet({
                           aria-label={`确认 ${item.title} 低置信分析`}
                           disabled={lowConfidenceSavingId !== null || loading || batchSubmitting}
                           onClick={() => void handleLowConfidenceAction(item, 'confirm')}
-                          className="h-6 border border-emerald-300 bg-emerald-50 px-1.5 text-[11px] text-emerald-800 hover:bg-emerald-100 disabled:opacity-50"
+                          className="h-7 rounded-md border border-emerald-200 bg-emerald-50 px-2 text-xs text-emerald-800 transition-colors hover:bg-emerald-100 disabled:opacity-50"
                         >
                           确认
                         </button>
@@ -372,7 +372,7 @@ export default function ArticleLibrarySheet({
                           aria-label={`忽略 ${item.title} 低置信分析`}
                           disabled={lowConfidenceSavingId !== null || loading || batchSubmitting}
                           onClick={() => void handleLowConfidenceAction(item, 'ignore')}
-                          className="h-6 border border-border bg-background px-1.5 text-[11px] text-muted-foreground hover:bg-muted disabled:opacity-50"
+                          className="h-7 rounded-md border border-border bg-background px-2 text-xs text-muted-foreground transition-colors hover:bg-muted disabled:opacity-50"
                         >
                           忽略
                         </button>
@@ -383,14 +383,14 @@ export default function ArticleLibrarySheet({
               })}
             </div>
           ) : (
-            <div className="p-8 text-center text-sm text-muted-foreground">暂无符合条件的文章</div>
+            <div className="p-10 text-center text-sm text-muted-foreground">暂无符合条件的文章</div>
           )}
         </ScrollArea>
         {data && (
-          <div className="flex items-center gap-2 border-t px-3 py-2 text-xs">
+          <div className="flex items-center gap-2 border-t border-border bg-muted/10 px-4 py-2.5 text-xs">
             <span className="mr-auto text-muted-foreground">共 {data.total} 篇 · 第 {data.page}/{Math.max(1, data.totalPages)} 页</span>
-            <Button size="sm" variant="outline" className="h-7 px-2" disabled={page <= 1 || loading} onClick={() => setPage((value) => value - 1)}><ChevronLeft className="h-3.5 w-3.5" /></Button>
-            <Button size="sm" variant="outline" className="h-7 px-2" disabled={page >= data.totalPages || loading} onClick={() => setPage((value) => value + 1)}><ChevronRight className="h-3.5 w-3.5" /></Button>
+            <Button size="sm" variant="outline" className="h-8 px-2.5" disabled={page <= 1 || loading} onClick={() => setPage((value) => value - 1)}><ChevronLeft className="h-3.5 w-3.5" /></Button>
+            <Button size="sm" variant="outline" className="h-8 px-2.5" disabled={page >= data.totalPages || loading} onClick={() => setPage((value) => value + 1)}><ChevronRight className="h-3.5 w-3.5" /></Button>
           </div>
         )}
       </SheetContent>

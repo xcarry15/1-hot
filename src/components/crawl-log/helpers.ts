@@ -49,6 +49,9 @@ export function formatShortTime(input?: string | number | null): string {
 
 export const DISCARD_REASON_LABELS: Record<string, string> = {
   'dedup:url': '链接已存在',
+  'dedup:content': '正文重复',
+  'dedup:near': '标题相似',
+  'dedup:entity': '事件重复',
   'filter:keyword': '未命中关键词',
   'filter:blacklist': '黑名单',
   'filter:short': '内容过短',

@@ -226,35 +226,35 @@ export default function PromptsTab({ settings, setSettings }: Props) {
 
   return (
     <>
-      <Card className="mt-2 py-0">
-        <CardContent className="space-y-2 p-2.5">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 border-b pb-1.5">
+      <Card>
+        <CardContent className="space-y-4 p-4">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-2 border-b border-border pb-3">
             <MessageSquareText className="h-4 w-4 text-muted-foreground" />
             <span className="text-sm font-semibold">提示词</span>
-            <span className="text-xs text-muted-foreground">— 手动编辑需点底部「保存设置」；完整备份统一前往「运维 → 备份恢复」</span>
+            <span className="text-xs text-muted-foreground">修改后点底部「保存设置」；备份在「运维」。</span>
             <div className="ml-auto flex flex-wrap items-center gap-1">
-              <Button type="button" variant="ghost" size="sm" className="h-7 gap-1 px-2 text-xs" onClick={openVersionDialog}>
+              <Button type="button" variant="ghost" size="sm" className="h-8 gap-1 px-2.5 text-xs" onClick={openVersionDialog}>
                 <History className="h-3 w-3" />
                 版本管理
               </Button>
-              <Button type="button" variant="ghost" size="sm" className="h-7 gap-1 px-2 text-xs" onClick={() => setResetDialog({ onConfirm: resetAllPrompts })}>
+              <Button type="button" variant="ghost" size="sm" className="h-8 gap-1 px-2.5 text-xs" onClick={() => setResetDialog({ onConfirm: resetAllPrompts })}>
                 <RefreshCcw className="h-3 w-3" />
                 恢复默认
               </Button>
             </div>
           </div>
 
-          <details className="group border px-2.5 py-1.5">
-            <summary className="flex cursor-pointer list-none items-center justify-between text-[11px] text-muted-foreground">
+          <details className="group rounded-lg border border-border bg-muted/20 px-3 py-2">
+            <summary className="flex cursor-pointer list-none items-center justify-between text-xs text-muted-foreground hover:text-foreground">
               <span>当前生效的代码护栏</span>
               <span className="group-open:hidden">展开</span>
               <span className="hidden group-open:inline">收起</span>
             </summary>
-            <div className="mt-1.5 grid gap-x-4 gap-y-1 border-t pt-1.5 text-[11px] text-muted-foreground sm:grid-cols-2">
+            <div className="mt-2 grid gap-x-4 gap-y-1.5 border-t border-border pt-2 text-xs leading-5 text-muted-foreground sm:grid-cols-2">
               <p>• event_score 只表示事件影响力；低分的具体事实仍可进入 Event 聚类。</p>
               <p>• 无完整事件身份但相关度、内容分足够高：自动建立独立 Event，不会直接丢弃或进入人工校准。</p>
               <p>• 聚类时间信号：常规 7 天；跟进候选最多召回 14 天。</p>
-              <p>• eventKey 由主体 / 原子动作 / 辨识事项确定性生成，brand 不覆盖事件主体。</p>
+              <p>• 事件键由主体、动作和具体事项生成，品牌不替代事件主体。</p>
               <p>• 每篇文章只调用一次 AI；归并只使用结构化身份和本地证据，不再二次请求 AI。</p>
               <p>• 广告概率 ≤ 20 不扣分；达到 50 后进入广告封顶，硬事实高分稿封顶 70，其余封顶 45。</p>
               <p>• 关键词加分在广告规则之后执行，最终分数封顶 100。</p>
@@ -263,32 +263,32 @@ export default function PromptsTab({ settings, setSettings }: Props) {
             </div>
           </details>
 
-          <div className="grid gap-2 lg:grid-cols-[minmax(0,1fr)_180px]">
+          <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_200px]">
             {/* 评分权重 */}
-            <div className="space-y-1.5 border p-2.5">
+            <div className="space-y-2 rounded-lg border border-border bg-card p-3">
               <div className="flex items-center justify-between">
                 <Label className="text-xs">评分权重 <span className="text-muted-foreground">(满分 100)</span></Label>
                 <span className={`text-xs tabular-nums ${weightSumInvalid ? 'text-amber-600' : 'text-muted-foreground'}`}>
                   {weightSumInvalid ? `合计 ${weightTotal} ⚠️` : `合计 ${weightTotal}`}
                 </span>
               </div>
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-3 gap-3">
                 {(['event', 'content'] as const).map(kind => {
                   const meta = SCORE_WEIGHT_META[kind]
                   return (
                     <div key={kind} className="space-y-1">
                       <Label className="text-[11px] text-muted-foreground">{meta.label}</Label>
-                      <Input type="number" value={settings[meta.key]} onChange={(e) => updateSetting(meta.key, e.target.value.replace(/[^\d]/g, ''))} className="h-7 text-xs" min="0" max="100" step="1" />
+                      <Input type="number" value={settings[meta.key]} onChange={(e) => updateSetting(meta.key, e.target.value.replace(/[^\d]/g, ''))} className="h-8 text-xs" min="0" max="100" step="1" />
                     </div>
                   )
                 })}
                 <div className="space-y-1">
                   <Label className="text-[11px] text-muted-foreground">关键词加分</Label>
-                  <Input type="number" value={settings.ai_keyword_match_bonus} onChange={(e) => updateSetting('ai_keyword_match_bonus', e.target.value.replace(/[^\d]/g, ''))} className="h-7 text-xs" min="0" max="20" step="1" />
+                  <Input type="number" value={settings.ai_keyword_match_bonus} onChange={(e) => updateSetting('ai_keyword_match_bonus', e.target.value.replace(/[^\d]/g, ''))} className="h-8 text-xs" min="0" max="20" step="1" />
                 </div>
               </div>
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t pt-1.5">
-                <Button type="button" variant="outline" size="sm" className="h-6 text-[11px]" onClick={previewPolicy} disabled={previewing || weightSumInvalid}>
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 border-t border-border pt-2">
+                <Button type="button" variant="outline" size="sm" className="h-8 text-xs" onClick={previewPolicy} disabled={previewing || weightSumInvalid}>
                   {previewing ? '预演中…' : '预演历史文章'}
                 </Button>
                 {preview && (
@@ -296,18 +296,18 @@ export default function PromptsTab({ settings, setSettings }: Props) {
                     覆盖 {preview.total} 篇，变化 {preview.changed} 篇（↑{preview.increased} / ↓{preview.decreased}）
                   </span>
                 )}
-                <span className="text-[11px] text-muted-foreground">{weightSumInvalid ? `合计需为 100，当前 ${weightTotal}` : '保存后重算已有原始子分，无需再次调用 AI。'}</span>
+                <span className="text-[11px] text-muted-foreground">{weightSumInvalid ? `合计需为 100，当前 ${weightTotal}` : '保存后按原始子分重算，不重复调用 AI。'}</span>
               </div>
               {preview && preview.samples.length > 0 && (
-                <div className="max-h-[180px] space-y-1 overflow-y-auto border text-xs">
-                  <div className="grid grid-cols-[1fr_56px_56px_56px] gap-1 bg-muted/50 px-2 py-1 font-medium text-muted-foreground">
+                <div className="max-h-[200px] overflow-y-auto rounded-lg border border-border text-xs">
+                  <div className="grid grid-cols-[1fr_56px_56px_56px] gap-1 bg-muted/60 px-2.5 py-1.5 text-[11px] font-semibold text-muted-foreground">
                     <span>文章标题</span>
                     <span className="text-center">原分</span>
                     <span className="text-center">新分</span>
                     <span className="text-center">变化</span>
                   </div>
                   {preview.samples.map(s => (
-                    <div key={s.id} className="grid grid-cols-[1fr_56px_56px_56px] items-center gap-1 px-2 py-0.5">
+                    <div key={s.id} className="grid grid-cols-[1fr_56px_56px_56px] items-center gap-1 border-t border-border/60 px-2.5 py-1.5">
                       <span className="truncate">{s.title}</span>
                       <span className="text-center tabular-nums text-muted-foreground">{s.before}</span>
                       <span className="text-center tabular-nums">{s.after}</span>
@@ -320,31 +320,31 @@ export default function PromptsTab({ settings, setSettings }: Props) {
               )}
             </div>
 
-            <div className="space-y-1.5 border p-2.5">
+            <div className="space-y-2 rounded-lg border border-border bg-card p-3">
               <Label className="text-xs">正文最大长度 <span className="text-muted-foreground">(500-10000)</span></Label>
-              <Input type="number" value={settings.ai_step2_content_max_chars} onChange={(e) => updateSetting('ai_step2_content_max_chars', e.target.value.replace(/[^\d]/g, ''))} className="h-7 text-xs" min="500" max="10000" placeholder={DEFAULT_STEP2_CONTENT_MAX_CHARS} />
-              <p className="text-[11px] leading-4 text-muted-foreground">控制单篇送入 AI 的正文长度，默认 {DEFAULT_STEP2_CONTENT_MAX_CHARS} 字符。</p>
+              <Input type="number" value={settings.ai_step2_content_max_chars} onChange={(e) => updateSetting('ai_step2_content_max_chars', e.target.value.replace(/[^\d]/g, ''))} className="h-8 text-xs" min="500" max="10000" placeholder={DEFAULT_STEP2_CONTENT_MAX_CHARS} />
+              <p className="text-xs leading-5 text-muted-foreground">单篇送入 AI 的正文上限，默认 {DEFAULT_STEP2_CONTENT_MAX_CHARS} 字符。</p>
             </div>
           </div>
 
           {/* 系统角色 */}
-          <div className="space-y-1.5 border p-2.5">
+          <div className="space-y-2 rounded-lg border border-border bg-card p-3">
             <div className="flex items-center gap-2">
               <MessageSquareText className="h-3.5 w-3.5 text-muted-foreground" />
               <Label className="text-xs">系统角色 <span className="text-muted-foreground">(System)</span></Label>
-              {systemIsDefault && <span className="bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">默认</span>}
-              <Button type="button" variant="ghost" size="sm" className="h-6 px-2 text-[11px] ml-auto gap-1" onClick={resetSystem} disabled={systemIsDefault}>
+              {systemIsDefault && <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">默认</span>}
+              <Button type="button" variant="ghost" size="sm" className="ml-auto h-7 gap-1 px-2 text-xs" onClick={resetSystem} disabled={systemIsDefault}>
                 <RefreshCcw className="h-3 w-3" />恢复
               </Button>
             </div>
-            <Textarea value={settings.ai_system_prompt || DEFAULT_SYSTEM_PROMPT} onChange={(e) => updateSetting('ai_system_prompt', e.target.value)} className="min-h-[96px] max-h-[200px] text-xs !field-sizing-fixed resize-y overflow-y-auto" />
+            <Textarea value={settings.ai_system_prompt || DEFAULT_SYSTEM_PROMPT} onChange={(e) => updateSetting('ai_system_prompt', e.target.value)} className="min-h-[96px] max-h-[220px] !field-sizing-fixed resize-y overflow-y-auto text-[13px] leading-6" />
           </div>
 
           {/* 评判块 */}
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
-              <p className="text-[11px] text-muted-foreground">9 个评判块只描述字段判断标准；执行顺序、事件键和 JSON 结构由代码维护。</p>
-              <Button type="button" variant="ghost" size="sm" className="ml-auto h-6 shrink-0 gap-1 px-2 text-[11px]" onClick={toggleAllBlocks}>
+              <p className="text-xs text-muted-foreground">各评判块只定义字段判断标准。</p>
+              <Button type="button" variant="ghost" size="sm" className="ml-auto h-7 shrink-0 gap-1 px-2 text-xs" onClick={toggleAllBlocks}>
                 {allCollapsed ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
                 {allCollapsed ? '全部展开' : '全部折叠'}
               </Button>
@@ -354,7 +354,7 @@ export default function PromptsTab({ settings, setSettings }: Props) {
               const isCustom = !!settings[meta.key] && settings[meta.key] !== meta.defaultBlock
               const collapsed = collapsedBlocks.has(blockId)
               return (
-                <div key={blockId} className="space-y-1 border p-2">
+                <div key={blockId} className="space-y-2 rounded-lg border border-border bg-card p-3">
                   <div className="flex min-w-0 items-center gap-1.5">
                     <button
                       type="button"
@@ -366,14 +366,14 @@ export default function PromptsTab({ settings, setSettings }: Props) {
                       {collapsed ? <ChevronRight className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
                     </button>
                     <span className="text-xs font-medium">{meta.label}</span>
-                    {!isCustom && <span className="bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">默认</span>}
-                    <span className="min-w-0 flex-1 truncate text-[11px] text-muted-foreground" title={meta.scoreHint}>{meta.scoreHint}</span>
-                    <Button type="button" variant="ghost" size="sm" className="h-6 shrink-0 gap-1 px-2 text-[11px]" onClick={() => resetBlock(blockId)} disabled={!isCustom}>
+                    {!isCustom && <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">默认</span>}
+                    <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title={meta.scoreHint}>{meta.scoreHint}</span>
+                    <Button type="button" variant="ghost" size="sm" className="h-7 shrink-0 gap-1 px-2 text-xs" onClick={() => resetBlock(blockId)} disabled={!isCustom}>
                       <RefreshCcw className="h-3 w-3" />恢复
                     </Button>
                   </div>
                   {!collapsed && (
-                    <Textarea value={settings[meta.key] || meta.defaultBlock} onChange={(e) => updateSetting(meta.key as keyof Settings, e.target.value)} className="min-h-[92px] max-h-[220px] text-xs !field-sizing-fixed resize-y overflow-y-auto font-mono" />
+                    <Textarea value={settings[meta.key] || meta.defaultBlock} onChange={(e) => updateSetting(meta.key as keyof Settings, e.target.value)} className="min-h-[96px] max-h-[240px] !field-sizing-fixed resize-y overflow-y-auto font-mono text-xs leading-5" />
                   )}
                 </div>
               )
@@ -386,7 +386,7 @@ export default function PromptsTab({ settings, setSettings }: Props) {
         <DialogContent className="max-h-[min(680px,calc(100vh-2rem))] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>提示词版本</DialogTitle>
-            <DialogDescription>保存 System 与 9 个评判块的命名快照；评分权重和其他设置不随版本切换。</DialogDescription>
+            <DialogDescription>保存系统角色与 9 个评判块的快照；评分权重不随版本切换。</DialogDescription>
           </DialogHeader>
           <div className="flex gap-2">
             <Input
@@ -399,10 +399,10 @@ export default function PromptsTab({ settings, setSettings }: Props) {
                 }
               }}
               placeholder="例如：低噪声评分 v1"
-              className="h-8 text-xs"
+              className="h-9 text-xs"
               maxLength={40}
             />
-            <Button type="button" size="sm" className="h-8 gap-1 text-xs" onClick={() => void savePromptVersion()} disabled={versionSaving || !versionName.trim()}>
+            <Button type="button" size="sm" className="h-9 gap-1 px-3 text-xs" onClick={() => void savePromptVersion()} disabled={versionSaving || !versionName.trim()}>
               <Save className="h-3 w-3" />
               {versionSaving ? '保存中…' : '保存当前'}
             </Button>
@@ -410,7 +410,7 @@ export default function PromptsTab({ settings, setSettings }: Props) {
           <div className="space-y-1 border-t pt-3">
             <div className="flex items-center justify-between text-xs text-muted-foreground">
               <span>已保存版本（最多 {PROMPT_VERSION_LIMIT} 个）</span>
-              <Button type="button" variant="ghost" size="sm" className="h-6 px-2 text-[11px]" onClick={() => void loadVersions()} disabled={versionsLoading}>刷新</Button>
+              <Button type="button" variant="ghost" size="sm" className="h-7 px-2.5 text-xs" onClick={() => void loadVersions()} disabled={versionsLoading}>刷新</Button>
             </div>
             {versionsLoading ? (
               <p className="py-5 text-center text-xs text-muted-foreground">读取版本中…</p>
@@ -422,8 +422,8 @@ export default function PromptsTab({ settings, setSettings }: Props) {
                   <p className="truncate text-xs font-medium">{version.name}</p>
                   <p className="text-[11px] text-muted-foreground">{formatVersionTime(version.createdAt)}</p>
                 </div>
-                <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs text-violet-700 hover:text-violet-800" onClick={() => openPromptComparison(version)}>对比</Button>
-                <Button type="button" variant="outline" size="sm" className="h-7 text-xs" onClick={() => setVersionToLoad(version)}>载入</Button>
+                <Button type="button" variant="ghost" size="sm" className="h-8 px-2.5 text-xs text-blue-700 hover:bg-blue-50 hover:text-blue-800" onClick={() => openPromptComparison(version)}>对比</Button>
+                <Button type="button" variant="outline" size="sm" className="h-8 text-xs" onClick={() => setVersionToLoad(version)}>载入</Button>
                 <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs text-destructive hover:text-destructive" onClick={() => void removePromptVersion(version.id)}>
                   <Trash2 className="h-3 w-3" />
                   删除
@@ -442,7 +442,7 @@ export default function PromptsTab({ settings, setSettings }: Props) {
           <DialogHeader>
             <DialogTitle>与当前提示词对比</DialogTitle>
             <DialogDescription>
-              当前页面与「{versionToCompare?.name}」对比。红色为仅当前存在，绿色为仅该版本存在；相同行不会显示。
+              与「{versionToCompare?.name}」对比；红为仅当前存在，绿为仅该版本存在，相同行已折叠。
             </DialogDescription>
           </DialogHeader>
           <div className="flex flex-wrap gap-x-3 gap-y-1 border-y py-2 text-xs">
@@ -501,7 +501,7 @@ export default function PromptsTab({ settings, setSettings }: Props) {
           <AlertDialogHeader>
             <AlertDialogTitle>确认恢复全部提示词为默认值？</AlertDialogTitle>
             <AlertDialogDescription>
-              系统角色、9 个评判块、评分权重和正文最大长度（{DEFAULT_STEP2_CONTENT_MAX_CHARS} 字符）都会重置，保存后生效。
+              系统角色、9 个评判块、评分权重和正文最大长度都会重置，保存后生效。
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

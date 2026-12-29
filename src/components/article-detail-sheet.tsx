@@ -16,6 +16,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { fetchDiscardedItem } from '@/features/discarded-api.client'
 import { isRequestAborted, isRequestJsonError } from '@/lib/request-json.client'
 import { formatRelativeTime } from '@/lib/shared/date'
+import { DISCARD_REASON_LABELS } from '@/components/crawl-log/helpers'
 
 interface DiscardedDetail {
   id: string
@@ -67,42 +68,65 @@ export default function DiscardedDetailSheet({
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent side="right" className="w-full p-0 sm:max-w-lg">
-        <SheetHeader className="border-b p-5 pb-3">
-          <SheetTitle className="text-base">未入库诊断</SheetTitle>
+        <SheetHeader className="border-b border-border p-4 pb-3">
+          <SheetTitle className="text-base font-semibold">未入库详情</SheetTitle>
           <SheetDescription className="sr-only">查看未入库原因</SheetDescription>
         </SheetHeader>
-        <ScrollArea className="h-[calc(100dvh-68px)]">
+        <ScrollArea className="h-[calc(100dvh-64px)]">
           {loading ? (
-            <div className="space-y-3 p-5">
+            <div className="space-y-3 p-4">
               <Skeleton className="h-6 w-3/4" />
               <Skeleton className="h-20 w-full" />
             </div>
           ) : discarded ? (
-            <div className="space-y-4 p-5">
-              <h3 className="font-semibold leading-snug">{discarded.title}</h3>
-              <p className="text-xs text-muted-foreground">
-                {discarded.source?.name || '未知来源'} · {formatRelativeTime(discarded.createdAt)}
-              </p>
-              <Badge variant="outline">未入库：{discarded.reason}</Badge>
+            <div className="space-y-4 p-4">
+              <div className="space-y-1.5">
+                <h3 className="text-[15px] font-semibold leading-snug">{discarded.title}</h3>
+                <p className="text-xs text-muted-foreground">
+                  {discarded.source?.name || '未知来源'} · {formatRelativeTime(discarded.createdAt)}
+                </p>
+              </div>
+              <Badge variant="outline" className="border-amber-200 bg-amber-50 text-amber-800">
+                {DISCARD_REASON_LABELS[discarded.reason] ?? '未入库'}
+              </Badge>
               {discarded.parsedDetail && (
-                <pre className="overflow-auto whitespace-pre-wrap border bg-muted/30 p-3 text-xs">
-                  {JSON.stringify(discarded.parsedDetail, null, 2)}
-                </pre>
+                <dl className="grid grid-cols-[76px_minmax(0,1fr)] gap-x-3 gap-y-2 rounded-lg border border-border bg-muted/20 p-3 text-xs">
+                  {Object.entries(discarded.parsedDetail).map(([key, value]) => (
+                    <div key={key} className="contents">
+                      <dt className="text-muted-foreground">{detailLabel(key)}</dt>
+                      <dd className="min-w-0 break-words">{typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' ? String(value) : JSON.stringify(value)}</dd>
+                    </div>
+                  ))}
+                </dl>
               )}
-              <a href={discarded.url} target="_blank" rel="noreferrer" className="inline-flex h-8 items-center gap-1 border px-3 text-xs">
-                <ExternalLink className="h-3.5 w-3.5" />原文
+              <a href={discarded.url} target="_blank" rel="noreferrer" className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border bg-background px-3 text-xs font-medium hover:bg-muted">
+                <ExternalLink className="h-3.5 w-3.5" />查看原文
               </a>
             </div>
           ) : loadError ? (
-            <div className="space-y-3 p-5 text-sm">
+            <div className="space-y-3 p-4 text-sm">
               <p className={loadError.notFound ? 'text-muted-foreground' : 'text-destructive'}>{loadError.message}</p>
               {!loadError.notFound && <Button size="sm" variant="outline" onClick={() => setReloadKey(value => value + 1)}>重试加载</Button>}
             </div>
           ) : (
-            <div className="p-5 text-sm text-muted-foreground">暂无详情</div>
+            <div className="p-4 text-sm text-muted-foreground">暂无详情</div>
           )}
         </ScrollArea>
       </SheetContent>
     </Sheet>
   )
+}
+
+
+function detailLabel(key: string): string {
+  const labels: Record<string, string> = {
+    matchedTitle: '匹配标题',
+    similarity: '相似度',
+    keyword: '关键词',
+    word: '命中词',
+    reason: '原因',
+    url: '链接',
+    winnerArticleId: '保留文章',
+  }
+  return labels[key] ?? key
 }

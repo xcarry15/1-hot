@@ -165,12 +165,12 @@ export function PresetSourcesManagement() {
   return (
     <div className="flex flex-col h-full">
       {/* Top Bar */}
-      <div className="space-y-1.5 border-b p-2">
+      <div className="space-y-2 border-b border-border bg-card px-3 py-2.5 sm:px-4">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+          <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
             <Bookmark className="h-4 w-4" />
-            <span>预设源库</span>
-            <Badge variant="secondary" className="text-xs px-2 py-0">{presets.length}</Badge>
+            <span className="text-sm font-semibold text-foreground">预设源库</span>
+            <Badge variant="secondary" className="px-2 py-0.5 text-[11px] tabular-nums">{presets.length}</Badge>
             <span className="text-emerald-600 font-medium">{addedCount} 已添加</span>
             <span className="text-muted-foreground">·</span>
             <span className="text-amber-600 font-medium">{availableCount} 可用</span>
@@ -181,7 +181,7 @@ export function PresetSourcesManagement() {
             variant="outline"
             onClick={handleAddAll}
             disabled={adding || availableCount === 0}
-            className="h-7 gap-1.5 px-2.5 text-xs"
+            className="h-8 gap-1.5 px-3 text-xs"
           >
             {adding ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
             一键添加全部
@@ -195,7 +195,7 @@ export function PresetSourcesManagement() {
                 size="sm"
                 onClick={handleAddSelected}
                 disabled={adding}
-                className="h-7 gap-1.5 px-2.5 text-xs"
+                className="h-8 gap-1.5 px-3 text-xs"
               >
                 {adding ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
                 添加选中 ({selectedIds.size})
@@ -204,7 +204,7 @@ export function PresetSourcesManagement() {
                 size="sm"
                 variant="ghost"
                 onClick={toggleSelectAll}
-                className="h-7 px-2 text-xs"
+                className="h-8 px-2.5 text-xs"
               >
                 全选/取消
               </Button>
@@ -215,7 +215,7 @@ export function PresetSourcesManagement() {
               size="sm"
               variant="ghost"
               onClick={toggleSelectAll}
-              className="h-7 px-2 text-xs"
+              className="h-8 px-2.5 text-xs"
             >
               全选可用
             </Button>
@@ -224,9 +224,9 @@ export function PresetSourcesManagement() {
       </div>
 
       {loadError && presets.length > 0 && (
-        <div role="alert" className="flex items-center justify-between gap-2 border-b border-amber-200 bg-amber-50 px-2 py-1.5 text-xs text-amber-800">
-          <span>预设源刷新失败，当前显示上次成功读取的结果。</span>
-          <Button size="sm" variant="outline" onClick={() => void loadPresets()} disabled={loading} className="h-6 shrink-0 px-2 text-[11px]">
+        <div role="alert" className="flex items-center justify-between gap-2 border-b border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+          <span>刷新失败，当前显示上次结果。</span>
+          <Button size="sm" variant="outline" onClick={() => void loadPresets()} disabled={loading} className="h-7 shrink-0 px-2.5 text-xs">
             {loading ? <Loader2 className="mr-1 h-3 w-3 animate-spin" /> : null}
             重试
           </Button>
@@ -238,16 +238,16 @@ export function PresetSourcesManagement() {
         {presets.length === 0 ? (
           <EmptyState title="暂无预设源" />
         ) : (
-          <div className="space-y-1 p-2">
+          <div className="space-y-2 p-3 sm:p-4">
             {presets.map(preset => (
               <div
                 key={preset.id}
-                className={`flex min-w-0 items-center gap-2 border px-2 py-1 text-xs transition-colors ${
+                className={`flex min-w-0 flex-wrap items-center gap-2 rounded-lg border px-3 py-2 text-xs transition-colors sm:flex-nowrap ${
                   preset.isAdded
-                    ? 'border-emerald-200 bg-emerald-50/50'
+                    ? 'border-emerald-200 bg-emerald-50/40'
                     : selectedIds.has(preset.id)
                       ? 'border-primary/30 bg-primary/5'
-                      : 'hover:bg-muted/40'
+                      : 'border-border bg-card hover:border-border-strong'
                 }`}
               >
                 {!preset.isAdded ? (
@@ -264,17 +264,17 @@ export function PresetSourcesManagement() {
                 <span className={`min-w-0 max-w-32 shrink-0 truncate font-medium sm:max-w-48 ${preset.isAdded ? 'text-emerald-700' : ''}`} title={preset.name}>
                   {preset.name}
                 </span>
-                <Badge variant="outline" className="h-5 shrink-0 px-1.5 py-0 text-[10px]">
+                <Badge variant="outline" className="h-5 shrink-0 px-1.5 py-0 text-[11px] text-muted-foreground">
                   {TYPE_LABELS[preset.type] || preset.type}
                 </Badge>
                 <span className="hidden min-w-0 flex-1 truncate text-[11px] text-muted-foreground md:block" title={preset.description}>
                   {preset.description}
                 </span>
-                <span className="hidden max-w-[28rem] min-w-0 flex-1 truncate text-[10px] text-muted-foreground/70 lg:block" title={preset.url}>
+                <span className="hidden max-w-[26rem] min-w-0 flex-1 truncate font-mono text-[11px] text-muted-foreground/70 lg:block" title={preset.url}>
                   {preset.url}
                 </span>
                 {preset.isAdded && (
-                  <Badge className="h-5 shrink-0 border-emerald-200 bg-emerald-100 px-2 py-0 text-[10px] text-emerald-700">
+                  <Badge variant="outline" className="h-5 shrink-0 border-emerald-200 bg-emerald-50 px-2 py-0 text-[11px] text-emerald-700">
                     已添加
                   </Badge>
                 )}
@@ -282,7 +282,7 @@ export function PresetSourcesManagement() {
                   <Button
                     size="sm"
                     variant="outline"
-                    className="h-6 shrink-0 px-2 text-[11px]"
+                    className="h-7 shrink-0 px-2.5 text-xs"
                     onClick={() => handleAddSingle(preset)}
                     disabled={adding}
                   >

@@ -110,34 +110,30 @@ export default function PublicTab({ settings, setSettings }: Props) {
   }
 
   return (
-    <div className="space-y-3 pt-3">
-      <div className="flex items-end justify-between gap-3 px-1">
+    <div className="space-y-4">
+      <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
-          <h1 className="text-base font-semibold tracking-tight">公开</h1>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            控制哪些内容进入公开端；单篇例外请在工作台的文章抽屉中处理。
-          </p>
+          <h1 className="text-[15px] font-semibold tracking-tight">公开</h1>
+          <p className="mt-1 text-xs text-muted-foreground">设定自动公开范围；单篇可在工作台单独处理。</p>
         </div>
-        <span className="min-h-4 shrink-0 text-[11px] text-muted-foreground">
+        <span className="min-h-4 text-[11px] text-muted-foreground sm:shrink-0">
           {preview
             ? `按当前编辑值预览 · ${preview.hideAds ? '隐藏软文' : '允许软文'}`
-            : '规则预览加载中…'}
+            : '预览加载中…'}
         </span>
       </div>
 
       <Card className="gap-0 py-0">
-        <CardHeader className="flex flex-row items-center justify-between gap-3 border-b px-3 py-2.5">
+        <CardHeader className="flex flex-row items-center justify-between gap-3 border-b border-border px-4 py-3">
           <div className="min-w-0">
-            <CardTitle className="text-sm">自动公开规则</CardTitle>
-            <p className="mt-1 text-[11px] text-muted-foreground">
-              仅对“自动”文章生效；人工公开优先于以下阈值。
-            </p>
+            <CardTitle className="text-sm font-semibold">自动公开规则</CardTitle>
+            <p className="mt-1 text-xs text-muted-foreground">只影响「自动」文章；人工设置优先。</p>
           </div>
           <Button
             type="button"
             size="sm"
             variant="outline"
-            className="h-7 shrink-0 px-2.5 text-xs"
+            className="h-8 shrink-0 px-3 text-xs"
             onClick={() => void previewRules()}
             disabled={previewing}
           >
@@ -147,7 +143,7 @@ export default function PublicTab({ settings, setSettings }: Props) {
 
         <CardContent className="p-0">
           <div className="grid gap-px bg-border md:grid-cols-3">
-            <div className="bg-background px-3 py-2.5">
+            <div className="bg-card px-4 py-3">
               <div className="flex items-center justify-between gap-3">
                 <Label htmlFor="public-min-score" className="text-xs">最低评分</Label>
                 <Input
@@ -157,13 +153,13 @@ export default function PublicTab({ settings, setSettings }: Props) {
                   max={100}
                   value={settings.public_min_score}
                   onChange={(event) => updateSetting('public_min_score', clampScore(event.target.value))}
-                  className="h-8 w-20 text-center text-xs"
+                  className="h-8 w-20 text-center text-xs tabular-nums"
                 />
               </div>
-              <p className="mt-1 text-[11px] text-muted-foreground">0–100，默认 70</p>
+              <p className="mt-1.5 text-[11px] text-muted-foreground">0–100，默认 70</p>
             </div>
 
-            <div className="bg-background px-3 py-2.5">
+            <div className="bg-card px-4 py-3">
               <div className="flex items-center justify-between gap-3">
                 <Label htmlFor="public-min-relevance" className="text-xs">最低相关度</Label>
                 <Input
@@ -173,13 +169,13 @@ export default function PublicTab({ settings, setSettings }: Props) {
                   max={100}
                   value={settings.public_min_relevance}
                   onChange={(event) => updateSetting('public_min_relevance', clampScore(event.target.value))}
-                  className="h-8 w-20 text-center text-xs"
+                  className="h-8 w-20 text-center text-xs tabular-nums"
                 />
               </div>
-              <p className="mt-1 text-[11px] text-muted-foreground">0–100，默认 50</p>
+              <p className="mt-1.5 text-[11px] text-muted-foreground">0–100，默认 50</p>
             </div>
 
-            <div className="bg-background px-3 py-2.5">
+            <div className="bg-card px-4 py-3">
               <div className="flex items-center justify-between gap-3">
                 <Label htmlFor="public-hide-ads" className="text-xs">软文处理</Label>
                 <Select value={settings.public_hide_ads} onValueChange={(value) => updateSetting('public_hide_ads', value)}>
@@ -192,11 +188,11 @@ export default function PublicTab({ settings, setSettings }: Props) {
                   </SelectContent>
                 </Select>
               </div>
-              <p className="mt-1 text-[11px] text-muted-foreground">人工公开不受此限制</p>
+              <p className="mt-1.5 text-[11px] text-muted-foreground">人工公开不受此限</p>
             </div>
           </div>
 
-          <div className="flex min-h-10 flex-wrap items-center gap-x-4 gap-y-1 border-t px-3 py-2 text-xs">
+          <div className="flex min-h-11 flex-wrap items-center gap-x-4 gap-y-1 border-t border-border px-4 py-2.5 text-xs">
             <span className="font-medium">预计范围</span>
             {preview ? (
               <>
@@ -205,19 +201,17 @@ export default function PublicTab({ settings, setSettings }: Props) {
                 <span className="text-muted-foreground">会隐藏 {preview.wouldHide}</span>
               </>
             ) : (
-              <span className="text-muted-foreground">点击“查看生效范围”获取当前统计</span>
+              <span className="text-muted-foreground">点击「刷新预览」查看当前统计</span>
             )}
           </div>
         </CardContent>
       </Card>
 
       <Card className="gap-0 py-0">
-        <CardHeader className="flex flex-row items-center justify-between gap-3 border-b px-3 py-2.5">
+        <CardHeader className="flex flex-row items-center justify-between gap-3 border-b border-border px-4 py-3">
           <div className="min-w-0">
-            <CardTitle className="text-sm">公开来源</CardTitle>
-            <p className="mt-1 text-[11px] text-muted-foreground">
-              关闭后仍会抓取和分析，只是不进入公开端。
-            </p>
+            <CardTitle className="text-sm font-semibold">公开来源</CardTitle>
+            <p className="mt-1 text-xs text-muted-foreground">关闭后仍抓取和分析，但不公开展示。</p>
           </div>
           <span className="shrink-0 text-[11px] text-muted-foreground">
             {loadingSources ? '读取中…' : `${publicSourceCount} / ${sources.length} 个来源 · ${publicSourceArticleCount} 篇文章`}
@@ -227,27 +221,27 @@ export default function PublicTab({ settings, setSettings }: Props) {
         <CardContent className="p-0">
           {loadingSources ? (
             <div className="space-y-px bg-border">
-              <Skeleton className="h-12 w-full rounded-none" />
-              <Skeleton className="h-12 w-full rounded-none" />
+              <Skeleton className="h-14 w-full" />
+              <Skeleton className="h-14 w-full" />
             </div>
           ) : sourceLoadError ? (
-            <div role="alert" className="flex flex-wrap items-center justify-between gap-2 px-3 py-4 text-xs">
+            <div role="alert" className="flex flex-wrap items-center justify-between gap-2 px-4 py-5 text-xs">
               <span className="text-destructive">数据源公开状态加载失败：{sourceLoadError}</span>
               <Button type="button" size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={() => void loadSources()} disabled={loadingSources}>
                 {loadingSources ? '读取中…' : '重新读取'}
               </Button>
             </div>
           ) : sources.length === 0 ? (
-            <p className="px-3 py-5 text-xs text-muted-foreground">暂无数据源，请先在“源管理”中添加。</p>
+            <p className="px-4 py-6 text-xs text-muted-foreground">暂无数据源，请先到「源管理」添加。</p>
           ) : (
-            <div className="grid gap-px bg-border sm:grid-cols-2 xl:grid-cols-3">
+            <div className="grid gap-3 p-3 sm:grid-cols-2 xl:grid-cols-3">
               {sources.map((source) => {
                 return (
-                  <div key={source.id} className="flex min-h-14 items-center justify-between gap-3 bg-background px-3 py-2">
+                  <div key={source.id} className="flex min-h-16 items-center justify-between gap-3 rounded-lg border border-border bg-card px-3 py-2.5">
                     <div className="min-w-0">
-                      <p className="truncate text-xs font-medium">{source.name}</p>
+                      <p className="truncate text-[13px] font-medium">{source.name}</p>
                       <p className="mt-0.5 text-[11px] text-muted-foreground">
-                        {source.articleCount} 篇文章 · {source.publicEnabled ? '允许公开' : '仅抓取分析'}
+                        {source.articleCount} 篇 · {source.publicEnabled ? '允许公开' : '仅抓取分析'}
                       </p>
                     </div>
                     <Switch
@@ -255,7 +249,7 @@ export default function PublicTab({ settings, setSettings }: Props) {
                       onCheckedChange={() => void toggleSource(source)}
                       disabled={updatingSourceId === source.id}
                       aria-label={`${source.name}公开开关`}
-                      className="scale-75"
+                      className="origin-center scale-90"
                     />
                   </div>
                 )

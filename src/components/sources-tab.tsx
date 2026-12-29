@@ -26,12 +26,12 @@ export function SourcesManagement({ settings, setSettings }: {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex shrink-0 items-center gap-2 border-b bg-background px-2 py-1.5">
-        <span className="mr-1 text-xs font-semibold text-foreground">数据源</span>
+      <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border bg-card px-3 py-2.5 sm:px-4">
+        <span className="mr-1 text-sm font-semibold text-foreground">数据源</span>
         <div
           role="tablist"
           aria-label="数据源管理视图"
-          className="inline-flex items-center border bg-background"
+          className="inline-flex items-center rounded-lg border border-border bg-muted/50 p-0.5"
           onKeyDown={handleTabKeyDown}
         >
           <button
@@ -40,9 +40,9 @@ export function SourcesManagement({ settings, setSettings }: {
             aria-selected={view === 'configured'}
             tabIndex={view === 'configured' ? 0 : -1}
             onClick={() => setView('configured')}
-            className={`border-r px-2.5 py-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+            className={`rounded-md px-3 py-1.5 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
               view === 'configured'
-                ? 'bg-foreground font-medium text-background'
+                ? 'bg-card font-medium text-foreground shadow-sm'
                 : 'text-muted-foreground hover:text-foreground'
             }`}
           >
@@ -54,9 +54,9 @@ export function SourcesManagement({ settings, setSettings }: {
             aria-selected={view === 'presets'}
             tabIndex={view === 'presets' ? 0 : -1}
             onClick={() => setView('presets')}
-            className={`border-r px-2.5 py-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+            className={`rounded-md px-3 py-1.5 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
               view === 'presets'
-                ? 'bg-foreground font-medium text-background'
+                ? 'bg-card font-medium text-foreground shadow-sm'
                 : 'text-muted-foreground hover:text-foreground'
             }`}
           >
@@ -68,9 +68,9 @@ export function SourcesManagement({ settings, setSettings }: {
             aria-selected={view === 'crawl'}
             tabIndex={view === 'crawl' ? 0 : -1}
             onClick={() => setView('crawl')}
-            className={`px-2.5 py-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+            className={`rounded-md px-3 py-1.5 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
               view === 'crawl'
-                ? 'bg-foreground font-medium text-background'
+                ? 'bg-card font-medium text-foreground shadow-sm'
                 : 'text-muted-foreground hover:text-foreground'
             }`}
           >
