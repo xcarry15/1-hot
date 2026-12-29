@@ -2,7 +2,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { APP_VERSION } from '@/contracts/app';
+import packageInfo from '../package.json';
 import { readAppReleaseLabel } from '@/lib/app-release';
 
 const tempDirs: string[] = [];
@@ -36,9 +36,9 @@ describe('app release label', () => {
 
   it('无发布标记或标记无效时回退到 package.json 版本', async () => {
     const dir = await createTempDir();
-    await expect(readAppReleaseLabel(dir)).resolves.toBe(`v${APP_VERSION}`);
+    await expect(readAppReleaseLabel(dir)).resolves.toBe(`v${packageInfo.version}`);
 
     await writeFile(path.join(dir, '.release-id'), 'not a valid id\n');
-    await expect(readAppReleaseLabel(dir)).resolves.toBe(`v${APP_VERSION}`);
+    await expect(readAppReleaseLabel(dir)).resolves.toBe(`v${packageInfo.version}`);
   });
 });

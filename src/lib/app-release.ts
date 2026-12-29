@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
-import { APP_VERSION } from '@/contracts/app'
+import packageInfo from '../../package.json'
 
 const RELEASE_ID_PATTERN = /^[A-Za-z0-9._-]+$/
 const GIT_REVISION_PATTERN = /^[0-9a-f]{40}$/i
@@ -20,5 +20,5 @@ export async function readAppReleaseLabel(rootDir = process.cwd()): Promise<stri
   if (releaseId && RELEASE_ID_PATTERN.test(releaseId)) return releaseId
   const revision = await readMarker(rootDir, '.release-revision')
   if (revision && GIT_REVISION_PATTERN.test(revision)) return revision
-  return `v${APP_VERSION}`
+  return `v${packageInfo.version}`
 }
