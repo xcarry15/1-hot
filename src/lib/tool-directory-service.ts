@@ -14,6 +14,7 @@ import {
   type ToolDirectoryTag,
 } from '@/contracts/tool-directory';
 import {
+  publicToolHref,
   toolCategoryCreateSchema,
   toolCreateSchema,
   type ToolCategoryCreateInput,
@@ -120,7 +121,7 @@ function toPublicTool(item: ToolDirectoryItemDto) {
     id: item.id,
     name: item.name,
     description: item.description,
-    href: item.href,
+    href: publicToolHref.safeParse(item.href).data ?? null,
     icon: item.icon,
     status: item.status,
     tags: item.tags,

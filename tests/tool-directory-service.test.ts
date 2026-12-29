@@ -71,6 +71,22 @@ describe('tool-directory-service', () => {
     mocks.toolDirectoryCategory.count.mockResolvedValue(5);
   });
 
+  it('公开读取沿用录入校验，保留工具且不修改后台历史链接', async () => {
+    const prefix = 'https://example.org/';
+    const valid = prefix.padEnd(2048, 'a');
+    const links = [
+      valid, valid + 'a', 'http://example.org', 'broken', 'https://user:pass@example.org',
+      'https://127.0.0.1', 'https://localhost', null,
+    ];
+    mocks.toolDirectoryItem.findMany.mockResolvedValue(
+      links.map((href, sortOrder) => storedTool({ id: String(sortOrder), href, sortOrder })),
+    );
+
+    const [category] = await getPublicToolCategories();
+    expect(category.tools.map((tool) => tool.href)).toEqual(links.map((href) => href === valid ? valid : null));
+    expect((await listToolDirectory()).map((tool) => tool.href)).toEqual(links);
+  });
+
   it('按维护后的分类顺序返回公开工具，并解析标签', async () => {
     mocks.toolDirectoryCategory.findMany.mockResolvedValue([
       storedCategory('geo-location', 0, '位置工具'),

@@ -184,8 +184,8 @@ npm run dev
 
 ```env
 DATABASE_URL=file:../db/custom.db
-API_TOKEN=
-SETTINGS_ENCRYPTION_KEY=
+API_TOKEN=""
+SETTINGS_ENCRYPTION_KEY=""
 NEXT_PUBLIC_SITE_URL=https://hot.kfxz.cn
 ```
 
@@ -281,18 +281,6 @@ npm run db:cleanup-logs
 GitHub Actions 使用 rsync 以 current 为基准增量上传筛选后的文件，在独立目录核对 SHA-256 清单和提交号，再于服务器重建发布包。首次发布无基准时完整传输。发布脚本会在版本化 release 目录安装依赖，并把 `db` 暂时指向 release 内的空数据库目录，执行 migration 与 seed 后构建；构建完成后移除临时库，再链接共享生产数据库。随后校验生产 migration 历史兼容性（允许当前发布包中的待执行 migration，拒绝未知或未完成记录）、停止 PM2、备份 SQLite、应用 migration，最后原子切换 `current` 软链、启动单实例并检查包含 SQLite 可访问性的健康接口与 CSS 资源。GitHub Actions 随部署包写入目标 Git revision，并在外部健康检查后核对线上 revision。旧 release 默认保留 5 个，普通部署与生产重置在备份完成后失败都会尝试恢复数据库和旧版本。回滚会先停止 PM2，校验同目录临时副本再原子替换主库。停服、恢复数据库或切换旧版本失败时不再尝试启动服务，保留发布目录与备份供人工处理。
 
 手动 `reset_production=yes` 会先创建并校验一致性备份，再删除生产 SQLite，并从当前 migration 与 seed 全新初始化。只有在明确接受丢失生产数据时才可使用。
-
-## 文档边界
-
-- `README.md`：当前产品、架构、运行与部署入口。
-- `AGENTS.md`：实现边界、代码规范和交付约束。
-- `CONTEXT.md`：统一业务术语，不记录实现细节。
-- `docs/design/DESIGN.md`：公开端视觉参考，不作为产品或架构事实源。
-- `bat/部署和更新方法.txt`：可直接执行的生产运维步骤。
-- `scripts/init-production.sh`：生产首次初始化或明确批准后的重建入口。
-- `scripts/deploy-production.sh`：保留 release、备份 SQLite 和原子切换版本的发布入口。
-
-功能、命令、migration、部署流程或统一术语变化时，同步更新对应文档；已完成的阶段性方案不长期保留为第二套事实源。
 
 2026-12-27 本体论审计整改的规则定案、迁移与验证记录见 `docs/remediation-2026-12-27.md`。
 

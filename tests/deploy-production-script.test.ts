@@ -107,6 +107,11 @@ if [[ "$url" == */ ]]; then
   printf '<link href="/_next/static/app.css" rel="stylesheet">'
 fi
 `);
+  writeExecutable('nginx', `#!/usr/bin/env bash
+set -euo pipefail
+printf 'nginx %s\\n' "$*" >> "\${FAKE_LOG}"
+exit 0
+`);
 }
 
 function createReleaseArchive(): void {
@@ -140,6 +145,8 @@ function runDeploy(releaseId: string, options: {
   emptyBackup?: boolean;
   badBackup?: boolean;
   appliedMigrations?: string;
+  resetProduction?: boolean;
+  resetConfirm?: string;
 } = {}): void {
   const pathSeparator = ':';
   try {
@@ -156,7 +163,8 @@ function runDeploy(releaseId: string, options: {
       RELEASES_DIR: bashPath(path.join(APP_DIR, 'releases')),
       RELEASE_ARCHIVE: bashPath(ARCHIVE_PATH),
       RELEASE_ID: releaseId,
-      RESET_PRODUCTION: 'NO',
+      RESET_PRODUCTION: options.resetProduction ? 'YES' : 'NO',
+      RESET_PRODUCTION_CONFIRM: options.resetConfirm ?? '',
       SHARED_DIR: bashPath(path.join(APP_DIR, 'shared')),
       SITE_URL: 'https://example.test',
         FAKE_STOP_FAIL: options.failStop ? '1' : '0',
@@ -217,7 +225,29 @@ deployDescribe('production release deployment', () => {
     const commandLog = readFileSync(LOG_PATH, 'utf8');
     expect(commandLog).toContain('npm run db:seed');
     expect(commandLog).toContain('npm run build');
+    expect(commandLog).toContain('npm run db:migrate:deploy');
+    expect(commandLog).not.toMatch(/db:(?:danger:)?(?:push|reset)|prisma db push/);
+    expect(commandLog).toContain('pm2 start npm --name h2-hot2-test -- start');
+    expect(commandLog).not.toMatch(/pm2 start .*(?:--instances|\s-i\s|cluster)/);
+    expect(commandLog).not.toMatch(/(?:^|\n)nginx /);
     expect(existsSync(path.join(APP_DIR, 'releases', 'release-one', '.next'))).toBe(true);
+  });
+
+  it('reset 生产数据缺少显式确认时在停止服务或备份前拒绝', () => {
+    createReleaseArchive();
+    const databaseFile = path.join(APP_DIR, 'shared', 'db', 'custom.db');
+    const logBefore = readFileSync(LOG_PATH, 'utf8');
+
+    expect(() => runDeploy('release-reset-unconfirmed', {
+      resetProduction: true,
+      resetConfirm: '',
+    })).toThrow();
+
+    expect(readFileSync(LOG_PATH, 'utf8')).toBe(logBefore);
+    expect(existsSync(databaseFile)).toBe(true);
+    expect(normalizedPath(readlinkSync(path.join(APP_DIR, 'current')))).toBe(
+      normalizedPath(path.join(APP_DIR, 'releases', 'release-one')),
+    );
   });
 
   it('重复版本号不能清理现有版本', () => {

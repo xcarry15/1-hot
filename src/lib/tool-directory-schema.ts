@@ -12,11 +12,25 @@ const iconNames = TOOL_DIRECTORY_ICON_NAMES as unknown as [string, ...string[]];
 const statuses = TOOL_DIRECTORY_STATUSES as unknown as [string, ...string[]];
 const tagIds = TOOL_DIRECTORY_TAG_DEFINITIONS.map(({ id }) => id) as [string, ...string[]];
 
+const toolHref = z.string().trim().max(2048, '链接不能超过 2048 个字符');
+
+export const publicToolHref = toolHref.refine((href) => {
+  try {
+    const parsed = new URL(href);
+    return parsed.protocol === 'https:'
+      && !parsed.username
+      && !parsed.password
+      && !isBlockedOutboundHostname(parsed.hostname);
+  } catch {
+    return false;
+  }
+}, '工具链接必须是合法的公网 HTTPS 地址');
+
 const toolFields = {
   name: z.string().trim().min(1, '名称为必填项').max(100, '名称不能超过 100 个字符'),
   description: z.string().trim().min(1, '简介为必填项').max(500, '简介不能超过 500 个字符'),
   category: z.string().trim().min(1, '请选择分类'),
-  href: z.string().trim().max(2048, '链接不能超过 2048 个字符').nullable().optional(),
+  href: toolHref.nullable().optional(),
   icon: z.enum(iconNames as [typeof iconNames[number], ...typeof iconNames[number][]]),
   status: z.enum(statuses as [typeof statuses[number], ...typeof statuses[number][]]),
   tags: z.array(z.enum(tagIds as [typeof tagIds[number], ...typeof tagIds[number][]])).max(tagIds.length, '标签数量过多'),
@@ -31,19 +45,8 @@ function validateToolLink(value: string | null | undefined, status: string, addI
     return;
   }
 
-  try {
-    const parsed = new URL(href);
-    if (
-      parsed.protocol !== 'https:'
-      || parsed.username
-      || parsed.password
-      || isBlockedOutboundHostname(parsed.hostname)
-    ) {
-      addIssue('工具链接必须是合法的公网 HTTPS 地址');
-    }
-  } catch {
-    addIssue('工具链接必须是合法的公网 HTTPS 地址');
-  }
+  const result = publicToolHref.safeParse(href);
+  if (!result.success) addIssue(result.error.issues[0].message);
 }
 
 export const toolCreateSchema = z.object(toolFields).strict().superRefine((value, context) => {
@@ -91,7 +94,7 @@ const toolSnapshotItemSchema = z.object({
   name: toolFields.name,
   description: toolFields.description,
   category: z.string().trim().min(1, '分类无效'),
-  href: z.string().trim().max(2048, '链接不能超过 2048 个字符').nullable(),
+  href: toolHref.nullable(),
   icon: toolFields.icon,
   status: toolFields.status,
   tags: toolFields.tags,

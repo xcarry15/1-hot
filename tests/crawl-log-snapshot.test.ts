@@ -125,4 +125,47 @@ describe('GET /api/crawl-log/status', () => {
     expect(res.headers.get('Cache-Control')).toContain('no-store');
     expect(res.headers.get('Pragma')).toBe('no-cache');
   });
+
+  it('文章 DTO 仅暴露最终分与轻量标签，不泄露评分明细、广告概率、置信度或内容分类', async () => {
+    setupMocks([], [], [article({
+      score: 88,
+      isAd: true,
+      aiConfidence: 95,
+      adProbability: 42,
+      category: '餐饮',
+    })]);
+    const res = await GET(r());
+    const data = await res.json();
+    const row = data.sources[0].articles[0];
+    expect(row.score).toBe(88);
+    expect(row.anomalyLabels).toContain('ad');
+
+    const keys = new Set<string>();
+    const collectKeys = (value: unknown): void => {
+      if (Array.isArray(value)) {
+        value.forEach(collectKeys);
+        return;
+      }
+      if (!value || typeof value !== 'object') return;
+      for (const [key, child] of Object.entries(value)) {
+        keys.add(key);
+        collectKeys(child);
+      }
+    };
+    collectKeys(row);
+    for (const forbidden of [
+      'adProbability',
+      'aiConfidence',
+      'category',
+      'rawScore',
+      'eventScore',
+      'contentScore',
+      'scoreBreakdown',
+      'scoreDetails',
+      'confidence',
+      'contentCategory',
+    ]) {
+      expect(keys.has(forbidden), `文章 DTO 不应暴露 ${forbidden}`).toBe(false);
+    }
+  });
 });
