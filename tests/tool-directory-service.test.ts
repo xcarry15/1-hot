@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { db } from '@/lib/db';
-import { archiveToolDirectoryItem, createToolDirectoryCategory, deleteToolDirectoryCategory, getPublicToolCategories, listToolDirectory } from '@/lib/tool-directory-service';
+import { archiveToolDirectoryItem, createToolDirectoryCategory, deleteToolDirectoryCategory, deleteToolDirectoryItem, getPublicToolCategories, listToolDirectory } from '@/lib/tool-directory-service';
 
 vi.mock('next/cache', () => ({
   revalidatePath: vi.fn(),
@@ -14,6 +14,7 @@ const mocks = db as unknown as {
     findMany: ReturnType<typeof vi.fn>;
     findFirst: ReturnType<typeof vi.fn>;
     update: ReturnType<typeof vi.fn>;
+    delete: ReturnType<typeof vi.fn>;
   };
   toolDirectoryCategory: {
     findMany: ReturnType<typeof vi.fn>;
@@ -146,6 +147,22 @@ describe('tool-directory-service', () => {
       data: { archivedAt: expect.any(Date) },
     });
     expect(result.archivedAt).toBe('2026-08-08T02:00:00.000Z');
+  });
+
+  it('删除工具只删除目录项并刷新公开目录缓存', async () => {
+    const current = storedTool();
+    mocks.toolDirectoryItem.findUnique.mockResolvedValue(current);
+    mocks.toolDirectoryItem.delete.mockResolvedValue(current);
+
+    const result = await deleteToolDirectoryItem('tool-1');
+
+    expect(mocks.toolDirectoryItem.delete).toHaveBeenCalledWith({ where: { id: 'tool-1' } });
+    expect(result).toMatchObject({ id: 'tool-1', name: '工具一' });
+  });
+
+  it('删除不存在的工具返回不存在错误且不调用删除', async () => {
+    await expect(deleteToolDirectoryItem('missing')).rejects.toThrow('工具不存在或已下架');
+    expect(mocks.toolDirectoryItem.delete).not.toHaveBeenCalled();
   });
 
   it('公开页过滤隐藏分类', async () => {

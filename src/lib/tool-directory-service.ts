@@ -1,6 +1,8 @@
+import { randomBytes } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 import { revalidatePath, revalidateTag, unstable_cache } from 'next/cache';
 import { db } from '@/lib/db';
+import { hashToolAccessPassword } from '@/lib/tool-access';
 import {
   TOOL_DIRECTORY_ICON_NAMES,
   TOOL_DIRECTORY_STATUSES,
@@ -97,6 +99,7 @@ function mapStoredTool(item: NonNullable<StoredTool>): ToolDirectoryItemDto {
     tags: parseStoredTags(item.tags),
     sortOrder: item.sortOrder,
     archivedAt: item.archivedAt?.toISOString() ?? null,
+    hasPassword: Boolean(item.accessPasswordHash),
     createdAt: item.createdAt.toISOString(),
     updatedAt: item.updatedAt.toISOString(),
   };
@@ -121,10 +124,12 @@ function toPublicTool(item: ToolDirectoryItemDto) {
     id: item.id,
     name: item.name,
     description: item.description,
-    href: publicToolHref.safeParse(item.href).data ?? null,
+    // 受保护工具在验证前绝不下发真实链接。
+    href: item.hasPassword ? null : (publicToolHref.safeParse(item.href).data ?? null),
     icon: item.icon,
     status: item.status,
     tags: item.tags,
+    requiresPassword: item.hasPassword,
   };
 }
 
@@ -208,9 +213,17 @@ export function invalidatePublicTools(): void {
   revalidateTag(TOOL_DIRECTORY_CACHE_TAG, 'max');
 }
 
+function normalizeAccessPassword(value: string | null | undefined): string | null {
+  if (value === undefined || value === null) return null;
+  const trimmed = value.trim();
+  return trimmed ? trimmed : null;
+}
+
 export async function createToolDirectoryItem(input: ToolCreateInput): Promise<ToolDirectoryItemDto> {
   const parsed = validateCompleteTool(input);
   await getCategoryOrThrow(parsed.category);
+  const normalizedPassword = normalizeAccessPassword(parsed.accessPassword);
+  const accessPasswordHash = normalizedPassword ? await hashToolAccessPassword(normalizedPassword) : null;
   const item = await db.toolDirectoryItem.create({
     data: {
       name: parsed.name,
@@ -221,6 +234,8 @@ export async function createToolDirectoryItem(input: ToolCreateInput): Promise<T
       status: parsed.status,
       tags: JSON.stringify(parsed.tags),
       sortOrder: await nextSortOrder(parsed.category),
+      accessPasswordHash,
+      accessPasswordVersion: accessPasswordHash ? 1 : 0,
     },
   });
   invalidatePublicTools();
@@ -230,6 +245,7 @@ export async function createToolDirectoryItem(input: ToolCreateInput): Promise<T
 export async function updateToolDirectoryItem(id: string, input: ToolUpdateInput): Promise<ToolDirectoryItemDto> {
   const existing = await getToolOrThrow(id);
   const existingDto = mapStoredTool(existing);
+  const passwordProvided = input.accessPassword !== undefined;
   const candidate = validateCompleteTool({
     name: input.name ?? existingDto.name,
     description: input.description ?? existingDto.description,
@@ -238,9 +254,28 @@ export async function updateToolDirectoryItem(id: string, input: ToolUpdateInput
     icon: input.icon ?? existingDto.icon,
     status: input.status ?? existingDto.status,
     tags: input.tags ?? existingDto.tags,
+    ...(passwordProvided ? { accessPassword: input.accessPassword } : {}),
   });
   const categoryChanged = candidate.category !== existingDto.category;
   if (categoryChanged) await getCategoryOrThrow(candidate.category);
+
+  let passwordData: { accessPasswordHash?: string | null; accessPasswordVersion?: number } = {};
+  if (passwordProvided) {
+    const normalizedPassword = normalizeAccessPassword(candidate.accessPassword);
+    const currentVersion = existing.accessPasswordVersion ?? 0;
+    if (normalizedPassword) {
+      passwordData = {
+        accessPasswordHash: await hashToolAccessPassword(normalizedPassword),
+        accessPasswordVersion: currentVersion + 1,
+      };
+    } else {
+      passwordData = {
+        accessPasswordHash: null,
+        accessPasswordVersion: existing.accessPasswordHash ? currentVersion + 1 : currentVersion,
+      };
+    }
+  }
+
   const item = await db.toolDirectoryItem.update({
     where: { id },
     data: {
@@ -252,6 +287,7 @@ export async function updateToolDirectoryItem(id: string, input: ToolUpdateInput
       status: candidate.status,
       tags: JSON.stringify(candidate.tags),
       ...(categoryChanged ? { sortOrder: await nextSortOrder(candidate.category) } : {}),
+      ...passwordData,
     },
   });
   invalidatePublicTools();
@@ -279,6 +315,15 @@ export async function restoreToolDirectoryItem(id: string): Promise<ToolDirector
   });
   invalidatePublicTools();
   return mapStoredTool(item);
+}
+
+export async function deleteToolDirectoryItem(id: string): Promise<ToolDirectoryItemDto> {
+  const existing = await getToolOrThrow(id);
+  const item = mapStoredTool(existing);
+  // 只删除目录项本身；访问统计等历史记录不使用外键关联，必须继续保留。
+  await db.toolDirectoryItem.delete({ where: { id } });
+  invalidatePublicTools();
+  return item;
 }
 
 export async function moveToolDirectoryItem(id: string, direction: 'up' | 'down'): Promise<ToolDirectoryItemDto> {
@@ -390,7 +435,7 @@ export async function getToolDirectorySnapshot(): Promise<ToolDirectorySnapshot>
   const tools = sortTools(storedTools.map(mapStoredTool), categories);
   return {
     categories,
-    tools: tools.map(({ id, name, description, category, href, icon, status, tags, sortOrder, archivedAt }) => ({
+    tools: tools.map(({ id, name, description, category, href, icon, status, tags, sortOrder, archivedAt, hasPassword }) => ({
       id,
       name,
       description,
@@ -401,6 +446,7 @@ export async function getToolDirectorySnapshot(): Promise<ToolDirectorySnapshot>
       tags,
       sortOrder,
       archivedAt,
+      requiresPassword: hasPassword,
     })),
   };
 }
@@ -409,6 +455,10 @@ export async function replaceToolDirectorySnapshotInTransaction(
   tx: Prisma.TransactionClient,
   snapshot: ToolDirectorySnapshotInput,
 ): Promise<void> {
+  const existingTools = await tx.toolDirectoryItem.findMany({
+    select: { id: true, accessPasswordHash: true, accessPasswordVersion: true },
+  });
+  const existingById = new Map(existingTools.map((tool) => [tool.id, tool]));
   await tx.toolDirectoryItem.deleteMany();
   await tx.toolDirectoryCategory.deleteMany();
   await tx.toolDirectoryCategory.createMany({
@@ -420,8 +470,25 @@ export async function replaceToolDirectorySnapshotInTransaction(
     })),
   });
   if (snapshot.tools.length > 0) {
-    await tx.toolDirectoryItem.createMany({
-      data: snapshot.tools.map((tool) => ({
+    let lockedFallbackHash: string | null = null;
+    const rows = [];
+    for (const tool of snapshot.tools) {
+      let accessPasswordHash: string | null = null;
+      let accessPasswordVersion = 0;
+      if (tool.requiresPassword) {
+        const previous = existingById.get(tool.id);
+        if (previous?.accessPasswordHash) {
+          accessPasswordHash = previous.accessPasswordHash;
+          accessPasswordVersion = previous.accessPasswordVersion;
+        } else {
+          if (!lockedFallbackHash) {
+            lockedFallbackHash = await hashToolAccessPassword(randomBytes(32).toString('base64url'));
+          }
+          accessPasswordHash = lockedFallbackHash;
+          accessPasswordVersion = 1;
+        }
+      }
+      rows.push({
         id: tool.id,
         name: tool.name,
         description: tool.description,
@@ -432,7 +499,10 @@ export async function replaceToolDirectorySnapshotInTransaction(
         tags: JSON.stringify(tool.tags),
         sortOrder: tool.sortOrder,
         archivedAt: tool.archivedAt ? new Date(tool.archivedAt) : null,
-      })),
-    });
+        accessPasswordHash,
+        accessPasswordVersion,
+      });
+    }
+    await tx.toolDirectoryItem.createMany({ data: rows });
   }
 }

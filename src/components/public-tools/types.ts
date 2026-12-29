@@ -17,6 +17,7 @@ export interface PublicTool {
   readonly icon: PublicToolIconName;
   readonly status: PublicToolStatus;
   readonly tags: readonly PublicToolTag[];
+  readonly requiresPassword: boolean;
 }
 
 export interface PublicToolCategory {

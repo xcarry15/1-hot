@@ -26,6 +26,12 @@ export const publicToolHref = toolHref.refine((href) => {
   }
 }, '工具链接必须是合法的公网 HTTPS 地址');
 
+const accessPasswordSchema = z.string().trim()
+  .max(128, '入口密码不能超过 128 个字符')
+  .refine((value) => value === '' || value.length >= 4, '入口密码至少 4 个字符')
+  .nullable()
+  .optional();
+
 const toolFields = {
   name: z.string().trim().min(1, '名称为必填项').max(100, '名称不能超过 100 个字符'),
   description: z.string().trim().min(1, '简介为必填项').max(500, '简介不能超过 500 个字符'),
@@ -34,6 +40,7 @@ const toolFields = {
   icon: z.enum(iconNames as [typeof iconNames[number], ...typeof iconNames[number][]]),
   status: z.enum(statuses as [typeof statuses[number], ...typeof statuses[number][]]),
   tags: z.array(z.enum(tagIds as [typeof tagIds[number], ...typeof tagIds[number][]])).max(tagIds.length, '标签数量过多'),
+  accessPassword: accessPasswordSchema,
 };
 
 function validateToolLink(value: string | null | undefined, status: string, addIssue: (message: string) => void): void {
@@ -100,6 +107,7 @@ const toolSnapshotItemSchema = z.object({
   tags: toolFields.tags,
   sortOrder: z.number().int('工具排序无效').min(0, '工具排序无效').max(100_000, '工具排序无效'),
   archivedAt: z.string().datetime({ offset: true, message: '下架时间无效' }).nullable(),
+  requiresPassword: z.boolean().optional(),
 }).strict();
 
 export const toolDirectorySnapshotSchema = z.object({

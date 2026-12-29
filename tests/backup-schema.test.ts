@@ -87,6 +87,34 @@ describe('project backup schema', () => {
     }).success).toBe(true);
   });
 
+  it('兼容旧工具快照，并接受仅标记受保护状态的新快照（不携带密码哈希）', () => {
+    const baseTool = {
+      id: 'tool-1',
+      name: '示例工具',
+      description: '用于验证工具目录输入的示例工具。',
+      category: 'business-support',
+      href: 'https://example.com/tool',
+      icon: 'store',
+      status: 'active',
+      tags: ['updated'],
+      sortOrder: 0,
+      archivedAt: null,
+    };
+    const categories = [{ id: 'business-support', name: '业务支持', sortOrder: 0 }];
+    expect(projectBackupSchema.safeParse({
+      ...validBackup,
+      toolDirectory: { categories, tools: [baseTool] },
+    }).success).toBe(true);
+    expect(projectBackupSchema.safeParse({
+      ...validBackup,
+      toolDirectory: { categories, tools: [{ ...baseTool, requiresPassword: true }] },
+    }).success).toBe(true);
+    expect(projectBackupSchema.safeParse({
+      ...validBackup,
+      toolDirectory: { categories, tools: [{ ...baseTool, accessPasswordHash: 'scrypt-v1$leak' }] },
+    }).success).toBe(false);
+  });
+
   it('拒绝引用了备份中不存在分类的工具备份', () => {
     expect(projectBackupSchema.safeParse({
       ...validBackup,

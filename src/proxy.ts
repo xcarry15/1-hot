@@ -48,6 +48,10 @@ export function proxy(request: NextRequest) {
     return request.method === 'POST' ? NextResponse.next() : NextResponse.json({ error: 'Method not allowed' }, { status: 405 });
   }
 
+  if (/^\/api\/public\/tools\/[^/]+\/unlock$/.test(pathname)) {
+    return request.method === 'POST' ? NextResponse.next() : NextResponse.json({ error: 'Method not allowed' }, { status: 405 });
+  }
+
   const isPublicArticleInteractionApi = /^\/api\/public\/articles\/[^/]+\/(click|view)$/.test(pathname);
   if (isPublicArticleInteractionApi) {
     if (request.method !== 'POST') {

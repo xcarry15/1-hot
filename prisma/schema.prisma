@@ -473,6 +473,8 @@ model ToolDirectoryItem {
   tags        String    @default("[]")
   sortOrder   Int       @default(0)
   archivedAt  DateTime?
+  accessPasswordHash    String?
+  accessPasswordVersion Int       @default(0)
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 

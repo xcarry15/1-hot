@@ -73,6 +73,7 @@ vi.mock('@/lib/db', () => ({
       create: vi.fn(),
       createMany: vi.fn(),
       update: vi.fn(),
+      delete: vi.fn(),
       deleteMany: vi.fn(),
     },
     toolDirectoryCategory: {

@@ -12,9 +12,11 @@ import {
   EyeOff,
   FolderCog,
   Loader2,
+  Lock,
   Pencil,
   Plus,
   RotateCcw,
+  Trash2,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
@@ -32,6 +34,7 @@ import {
   createToolDirectoryCategory,
   createToolDirectoryItem,
   deleteToolDirectoryCategory,
+  deleteToolDirectoryItem,
   fetchToolDirectoryCategories,
   fetchToolDirectory,
   moveToolDirectoryCategory,
@@ -54,7 +57,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 
-type ToolFormState = Omit<ToolDirectoryInput, 'href'> & { href: string };
+type ToolFormState = Omit<ToolDirectoryInput, 'href' | 'accessPassword'> & { href: string };
 
 const EMPTY_FORM: ToolFormState = {
   name: '',
@@ -104,6 +107,10 @@ export default function ToolDirectoryManagement() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<ToolFormState>(EMPTY_FORM);
   const [archiveTarget, setArchiveTarget] = useState<ToolDirectoryItemDto | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<ToolDirectoryItemDto | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [passwordEnabled, setPasswordEnabled] = useState(false);
+  const [passwordDraft, setPasswordDraft] = useState('');
   const [categoryDialogOpen, setCategoryDialogOpen] = useState(false);
   const [categoryDrafts, setCategoryDrafts] = useState<Record<string, string>>({});
   const [categoryBusyId, setCategoryBusyId] = useState<string | null>(null);
@@ -146,6 +153,8 @@ export default function ToolDirectoryManagement() {
       category: categories.find((category) => !category.hidden)?.id ?? categories[0]?.id ?? EMPTY_FORM.category,
       tags: [],
     });
+    setPasswordEnabled(false);
+    setPasswordDraft('');
     setIconPickerOpen(false);
     setDialogOpen(true);
   };
@@ -153,6 +162,8 @@ export default function ToolDirectoryManagement() {
   const openEdit = (tool: ToolDirectoryItemDto) => {
     setEditingId(tool.id);
     setForm(toFormState(tool));
+    setPasswordEnabled(tool.hasPassword);
+    setPasswordDraft('');
     setIconPickerOpen(false);
     setDialogOpen(true);
   };
@@ -179,9 +190,38 @@ export default function ToolDirectoryManagement() {
       toast.error('可用工具必须填写 HTTPS 链接');
       return;
     }
+    const existingTool = editingId ? tools.find((tool) => tool.id === editingId) : undefined;
+    let accessPassword: string | null | undefined;
+    if (!passwordEnabled) {
+      accessPassword = existingTool?.hasPassword ? null : undefined;
+    } else {
+      const draft = passwordDraft.trim();
+      if (draft) {
+        if (draft.length < 4) {
+          toast.error('入口密码至少 4 个字符');
+          return;
+        }
+        if (draft.length > 128) {
+          toast.error('入口密码不能超过 128 个字符');
+          return;
+        }
+        accessPassword = draft;
+      } else if (existingTool?.hasPassword) {
+        // 编辑受保护工具时留空表示保留原密码。
+        accessPassword = undefined;
+      } else {
+        toast.error('请填写入口密码（至少 4 个字符）');
+        return;
+      }
+    }
     setSaving(true);
     try {
-      const input: ToolDirectoryInput = { ...form, href: form.href.trim() || null, tags: [...form.tags] };
+      const input: ToolDirectoryInput = {
+        ...form,
+        href: form.href.trim() || null,
+        tags: [...form.tags],
+        ...(accessPassword !== undefined ? { accessPassword } : {}),
+      };
       if (editingId) {
         await updateToolDirectoryItem(editingId, input);
         toast.success('工具已更新');
@@ -223,6 +263,21 @@ export default function ToolDirectoryManagement() {
       toast.error(error instanceof Error ? error.message : '恢复工具失败');
     } finally {
       setBusyId(null);
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!deleteTarget || deleting) return;
+    setDeleting(true);
+    try {
+      await deleteToolDirectoryItem(deleteTarget.id);
+      toast.success('工具已删除');
+      setDeleteTarget(null);
+      await loadTools();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : '删除工具失败');
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -396,6 +451,15 @@ export default function ToolDirectoryManagement() {
                       <div className="min-w-0 flex-1">
                         <div className="flex min-w-0 items-center gap-1.5">
                           <span className="truncate font-medium">{tool.name}</span>
+                          {tool.hasPassword && (
+                            <span
+                              className="inline-flex h-5 shrink-0 items-center gap-1 whitespace-nowrap border border-amber-200 bg-amber-50 px-1.5 text-[10px] font-semibold leading-none text-amber-800"
+                              title="需要入口密码"
+                            >
+                              <Lock className="h-3 w-3" aria-hidden="true" />
+                              需密码
+                            </span>
+                          )}
                           {STATUS_BADGE_META[tool.status].label && (
                             <CompactMetaLabel
                               label={STATUS_BADGE_META[tool.status].label}
@@ -441,6 +505,18 @@ export default function ToolDirectoryManagement() {
                             <Archive className="h-3 w-3" />
                           </Button>
                         )}
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive"
+                          disabled={busyId !== null}
+                          onClick={() => setDeleteTarget(tool)}
+                          title="删除工具"
+                          aria-label="删除工具"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                        </Button>
                       </div>
                     </div>
                   </div>
@@ -482,6 +558,44 @@ export default function ToolDirectoryManagement() {
             <div className="space-y-1.5">
               <Label className="text-xs">HTTPS 链接</Label>
               <Input value={form.href} onChange={(event) => setFormValue('href', event.target.value)} className="h-9 text-xs" placeholder="https://..." />
+            </div>
+            <div className="space-y-2 rounded-lg border border-border p-3">
+              <div className="flex items-start justify-between gap-3">
+                <div className="space-y-0.5">
+                  <Label htmlFor="tool-password-enabled" className="text-xs">入口密码</Label>
+                  <p className="text-[11px] leading-5 text-muted-foreground">
+                    默认公开。开启后前台验证通过才能打开，公开数据不会下发真实链接。
+                  </p>
+                </div>
+                <Switch
+                  id="tool-password-enabled"
+                  checked={passwordEnabled}
+                  onCheckedChange={(checked) => {
+                    setPasswordEnabled(checked);
+                    if (!checked) setPasswordDraft('');
+                  }}
+                  aria-label="需要入口密码"
+                />
+              </div>
+              {passwordEnabled && (
+                <div className="space-y-1">
+                  <Label htmlFor="tool-access-password" className="text-xs">
+                    {editingId && Boolean(tools.find((tool) => tool.id === editingId)?.hasPassword) ? '新入口密码' : '入口密码 *'}
+                  </Label>
+                  <Input
+                    id="tool-access-password"
+                    type="password"
+                    value={passwordDraft}
+                    onChange={(event) => setPasswordDraft(event.target.value)}
+                    autoComplete="new-password"
+                    className="h-9 text-xs"
+                    placeholder={editingId && Boolean(tools.find((tool) => tool.id === editingId)?.hasPassword) ? '留空保留原密码' : '至少 4 个字符'}
+                  />
+                  {editingId && Boolean(tools.find((tool) => tool.id === editingId)?.hasPassword) && (
+                    <p className="text-[11px] text-muted-foreground">留空保存保留原密码；关闭开关保存可取消密码。</p>
+                  )}
+                </div>
+              )}
             </div>
             <div className="space-y-1.5">
               <div className="flex items-center gap-2">
@@ -681,6 +795,31 @@ export default function ToolDirectoryManagement() {
           <AlertDialogFooter>
             <AlertDialogCancel className="text-xs">取消</AlertDialogCancel>
             <AlertDialogAction className="bg-destructive text-xs hover:bg-destructive/90" onClick={() => void handleArchive()}>确认下架</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={deleteTarget !== null} onOpenChange={(open) => { if (!open && !deleting) setDeleteTarget(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-base">确认删除工具</AlertDialogTitle>
+            <AlertDialogDescription className="text-sm">
+              将永久删除「{deleteTarget?.name}」，删除后不可恢复；历史访问统计与其他记录会保留。
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="text-xs" disabled={deleting}>取消</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-xs hover:bg-destructive/90"
+              disabled={deleting}
+              onClick={(event) => {
+                event.preventDefault();
+                void handleDelete();
+              }}
+            >
+              {deleting && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
+              确认删除
+            </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

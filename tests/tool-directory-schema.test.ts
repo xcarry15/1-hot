@@ -51,6 +51,16 @@ describe('tool directory input schemas', () => {
     expect(toolUpdateSchema.safeParse({}).success).toBe(false);
   });
 
+  it('入口密码默认未设置，支持设置/取消并校验长度', () => {
+    expect(toolCreateSchema.parse(validTool)).not.toHaveProperty('accessPassword');
+    expect(toolCreateSchema.safeParse({ ...validTool, accessPassword: 'secret-1234' }).success).toBe(true);
+    expect(toolCreateSchema.safeParse({ ...validTool, accessPassword: '' }).success).toBe(true);
+    expect(toolCreateSchema.safeParse({ ...validTool, accessPassword: null }).success).toBe(true);
+    expect(toolCreateSchema.safeParse({ ...validTool, accessPassword: '123' }).success).toBe(false);
+    expect(toolCreateSchema.safeParse({ ...validTool, accessPassword: 'x'.repeat(129) }).success).toBe(false);
+    expect(toolUpdateSchema.safeParse({ accessPassword: null }).success).toBe(true);
+  });
+
   it('工具分类支持运行时动态 ID，拒绝空分类', () => {
     expect(toolCreateSchema.safeParse({ ...validTool, category: 'custom-tools' }).success).toBe(true);
     expect(toolCreateSchema.safeParse({ ...validTool, category: '  ' }).success).toBe(false);
@@ -73,6 +83,10 @@ describe('tool directory input schemas', () => {
       }],
     };
     expect(toolDirectorySnapshotSchema.safeParse(snapshot).success).toBe(true);
+    expect(toolDirectorySnapshotSchema.safeParse({
+      ...snapshot,
+      tools: [{ ...snapshot.tools[0], requiresPassword: true }],
+    }).success).toBe(true);
     expect(toolDirectorySnapshotSchema.safeParse({ ...snapshot, categories: [] }).success).toBe(false);
     expect(toolDirectorySnapshotSchema.safeParse({
       ...snapshot,

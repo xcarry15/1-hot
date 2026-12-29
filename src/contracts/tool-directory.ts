@@ -152,6 +152,8 @@ export interface ToolDirectoryItemDto {
   tags: ToolDirectoryTag[];
   sortOrder: number;
   archivedAt: string | null;
+  /** 是否设置入口密码；只暴露状态，绝不返回密码哈希。 */
+  hasPassword: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -173,5 +175,5 @@ export interface ToolDirectorySnapshot {
   tools: Array<Pick<
     ToolDirectoryItemDto,
     'id' | 'name' | 'description' | 'category' | 'href' | 'icon' | 'status' | 'tags' | 'sortOrder' | 'archivedAt'
-  >>;
+  > & { requiresPassword?: boolean }>;
 }

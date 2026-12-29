@@ -87,6 +87,15 @@ describe('proxy auth', () => {
     expect(proxy(makeRequest('GET', '/api/visit-analytics')).status).toBe(401);
   });
 
+  it('受保护工具验证接口只开放 POST，且不要求后台 Token', async () => {
+    process.env.API_TOKEN = 'secret123';
+    (process.env as Record<string, string>).NODE_ENV = 'production';
+    const { proxy } = await import('@/proxy');
+    expect(proxy(makeRequest('POST', '/api/public/tools/tool-1/unlock')).status).toBe(200);
+    expect(proxy(makeRequest('GET', '/api/public/tools/tool-1/unlock')).status).toBe(405);
+    expect(proxy(makeRequest('POST', '/api/public/tools/tool-1/other')).status).toBe(401);
+  });
+
   it('公开分享海报无需后台 Token，但只允许 POST', async () => {
     process.env.API_TOKEN = 'secret123';
     (process.env as Record<string,string>).NODE_ENV = 'production';

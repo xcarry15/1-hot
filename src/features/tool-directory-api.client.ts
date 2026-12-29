@@ -12,6 +12,7 @@ export interface ToolDirectoryInput {
   icon: ToolDirectoryItemDto['icon'];
   status: ToolDirectoryItemDto['status'];
   tags: ToolDirectoryItemDto['tags'];
+  accessPassword?: string | null;
 }
 
 export async function fetchToolDirectory(includeArchived = false, signal?: AbortSignal): Promise<ToolDirectoryItemDto[]> {
@@ -36,6 +37,10 @@ export async function updateToolDirectoryItem(
 
 export async function archiveToolDirectoryItem(id: string, signal?: AbortSignal): Promise<ToolDirectoryItemDto> {
   return requestJson<ToolDirectoryItemDto>('DELETE', `/api/tools/${id}`, { signal });
+}
+
+export async function deleteToolDirectoryItem(id: string, signal?: AbortSignal): Promise<ToolDirectoryItemDto> {
+  return requestJson<ToolDirectoryItemDto>('DELETE', `/api/tools/${id}/permanent`, { signal });
 }
 
 export async function restoreToolDirectoryItem(id: string, signal?: AbortSignal): Promise<ToolDirectoryItemDto> {
