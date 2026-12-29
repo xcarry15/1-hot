@@ -11,6 +11,29 @@ async function login(page: import('@playwright/test').Page): Promise<void> {
   await expect(page).toHaveURL(/\/admin(?:\?|$)/);
 }
 
+test('从未登录的公开页进入后台，首次登录无需手动刷新', async ({ page }) => {
+  await page.goto('/');
+  await expect(page).toHaveTitle(/资讯/);
+  const adminLink = page.locator('a[href="/admin"]').first();
+  await expect(adminLink).toBeVisible();
+  await adminLink.click();
+  await expect(page).toHaveURL(/\/admin\/login/);
+
+  await page.getByPlaceholder('API Token').fill('wrong-token');
+  await page.getByRole('button', { name: '进入后台' }).click();
+  await expect(page.getByText('API Token 无效')).toBeVisible();
+  await expect(page).toHaveURL(/\/admin\/login/);
+
+  await page.getByPlaceholder('API Token').fill(ADMIN_TOKEN);
+  await page.getByRole('button', { name: '进入后台' }).click();
+  await expect(page).toHaveURL(/\/admin(?:\?|$)/, { timeout: 10_000 });
+  await expect(page.getByRole('button', { name: '工作台' })).toBeVisible();
+
+  await page.reload();
+  await expect(page).toHaveURL(/\/admin(?:\?|$)/);
+  await expect(page.getByRole('button', { name: '工作台' })).toBeVisible();
+});
+
 test('系统深色偏好和旧主题记录不影响登录页与工作台的浅色显示', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.addInitScript(() => localStorage.setItem('theme', 'dark'));

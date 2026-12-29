@@ -2,7 +2,7 @@
 
 import { Suspense, useState } from 'react'
 import type { FormEvent } from 'react'
-import { useRouter, useSearchParams } from 'next/navigation'
+import { useSearchParams } from 'next/navigation'
 import { ShieldCheck } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -17,7 +17,6 @@ export default function AdminLoginPage() {
 }
 
 function AdminLoginContent() {
-  const router = useRouter()
   const searchParams = useSearchParams()
   const [token, setToken] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -45,7 +44,9 @@ function AdminLoginContent() {
       })
       const body = await response.json().catch(() => null) as { error?: string } | null
       if (!response.ok) throw new Error(body?.error || '验证失败，请重试')
-      router.replace(nextPath)
+      // 认证状态刚变化，必须整页导航：客户端 Router Cache 可能缓存了未登录时的
+      // /admin 重定向（例如公开页预取产生），继续用 router.replace 会停留在登录页。
+      window.location.replace(nextPath)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : '验证失败，请重试')
     } finally {

@@ -14,6 +14,7 @@ export default function PublicFooter() {
         <div className="flex items-center">
           <Link
             href="/admin"
+            prefetch={false}
             aria-label="后台管理"
             title="后台管理"
             className="public-pressable inline-flex h-8 w-8 items-center justify-center text-[var(--public-muted)] transition-colors hover:text-[var(--public-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--public-primary)]"
