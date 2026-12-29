@@ -83,6 +83,7 @@ db/exports/
 # Deployment archives (regenerated on demand, do not commit)
 bat/*.zip
 /.release-revision
+/.release-id
 
 # Local-only audit checklist and promo media assets
 /docs/本体论审计与整改清单.md

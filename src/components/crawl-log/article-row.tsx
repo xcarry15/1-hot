@@ -12,7 +12,7 @@ import { CRAWL_LOG_ROW_HOVER_CLASS } from './styles'
 
 // ========== Article Row ==========
 
-const ARTICLE_ROW_CLASS = `group box-border flex w-full max-w-full min-w-0 flex-col gap-1 overflow-hidden px-3 py-2 text-xs leading-5 ${CRAWL_LOG_ROW_HOVER_CLASS} sm:min-h-8 sm:flex-row sm:items-center sm:gap-1.5 sm:px-3 sm:py-1.5 sm:whitespace-nowrap`
+const ARTICLE_ROW_CLASS = `group box-border flex w-full max-w-full min-w-0 flex-col gap-0.5 overflow-hidden px-3 py-0.5 text-xs leading-5 ${CRAWL_LOG_ROW_HOVER_CLASS} sm:min-h-6 sm:flex-row sm:items-center sm:gap-1.5 sm:px-3 sm:py-0.5 sm:whitespace-nowrap`
 const ARTICLE_BADGE_CLASS = 'shrink-0 rounded px-1.5 py-0 text-[11px] font-medium leading-5'
 const ARTICLE_ACTION_CLASS = 'inline-flex h-5 shrink-0 items-center justify-center rounded border border-border bg-background px-1.5 text-[11px] font-medium leading-5 text-foreground transition-colors hover:border-border-strong hover:bg-muted'
 const ARTICLE_STEP_LIST_CLASS = 'flex shrink-0 flex-nowrap items-center gap-1 overflow-hidden whitespace-nowrap [&>*]:shrink-0 sm:flex-none sm:overflow-visible'

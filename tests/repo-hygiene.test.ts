@@ -22,6 +22,7 @@ describe('repository hygiene boundaries', () => {
       'db/exports/articles.xlsx',
       'bat/deploy.zip',
       '.release-revision',
+      '.release-id',
       '备份/backup.tar.gz',
     ]) {
       expect(isIgnored(target), `${target} 应被 .gitignore 忽略`).toBe(true);
@@ -37,5 +38,6 @@ describe('repository hygiene boundaries', () => {
     expect(tracked.some((file) => file.startsWith('db/exports/'))).toBe(false);
     expect(tracked.some((file) => /^bat\/.*\.zip$/.test(file))).toBe(false);
     expect(tracked).not.toContain('.release-revision');
+    expect(tracked).not.toContain('.release-id');
   });
 });

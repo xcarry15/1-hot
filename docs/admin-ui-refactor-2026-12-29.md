@@ -46,6 +46,11 @@
 - 详情与事件校准：`src/components/intelligence-inbox.tsx`、`src/components/intelligence-inbox/*`、`src/components/article-workspace/event-article-list.tsx`
 - 设置与数据页：`src/components/settings-tab.tsx`、`src/components/settings/*`、`src/components/sources-tab.tsx`、`src/components/sources/*`、`src/components/keywords-tab.tsx`、`src/components/dashboard-tab.tsx`、`src/components/dashboard/dashboard-cards.tsx`、`src/components/push-log-panel.tsx`
 
+## 工作台文章行高优化（本地）
+
+- 仅调整 `src/components/crawl-log/article-row.tsx` 的行内边距与移动端行间距，不改变列结构、信息、操作和截断逻辑。
+- 合成数据 `/tmp/opencode/hot-row.db`（未连接 `db/custom.db`）浏览器实测：桌面 1440×900 与 900×800 由平均 33px 降至 25px（约 24%），移动端 390×844 由平均 61.5px 降至 47.5px（约 23%）；长标题保持单行省略并保留完整 `title`，操作按钮保持 20px 高且可打开文章与聚类复核抽屉，无控制台错误。
+
 ## 验证证据
 
 - 合成数据：独立 SQLite `/tmp/opencode/hot-ui.db`，未连接或写入 `db/custom.db`。

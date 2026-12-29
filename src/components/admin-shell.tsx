@@ -10,7 +10,6 @@ import {
   fetchWorkQueueSummary,
   subscribeToWorkQueueSummary,
 } from '@/features/work-queue-api.client'
-import { APP_VERSION } from '@/contracts/app'
 import logo from '@/pic/Logo/icon-192x192.png'
 
 type TabKey = 'crawl-log' | 'settings'
@@ -56,7 +55,7 @@ function readInitialTab(): TabKey {
   return 'crawl-log'
 }
 
-function AdminContent({ initialTab }: { initialTab: TabKey }) {
+function AdminContent({ initialTab, releaseLabel }: { initialTab: TabKey; releaseLabel: string }) {
   const [activeTab, setActiveTab] = useState<TabKey>(initialTab)
   const [visitedTabs, setVisitedTabs] = useState<Set<TabKey>>(() => new Set([initialTab]))
   const router = useRouter()
@@ -170,7 +169,12 @@ function AdminContent({ initialTab }: { initialTab: TabKey }) {
               <ExternalLink className="h-[15px] w-[15px] shrink-0" strokeWidth={1.8} />
               <span>返回前台</span>
             </button>
-            <p className="mt-2 px-3 font-mono text-[11px] tracking-[0.04em] text-muted-foreground/80">v{APP_VERSION}</p>
+            <p
+              className="mt-2 max-w-full truncate px-3 font-mono text-[11px] tracking-[0.04em] text-muted-foreground/80"
+              title={releaseLabel}
+            >
+              {releaseLabel}
+            </p>
           </div>
         </aside>
 
@@ -223,6 +227,6 @@ function AdminContent({ initialTab }: { initialTab: TabKey }) {
   )
 }
 
-export default function AdminShell({ initialTab = 'crawl-log' }: { initialTab?: TabKey }) {
-  return <AdminContent initialTab={initialTab} />
+export default function AdminShell({ initialTab = 'crawl-log', releaseLabel }: { initialTab?: TabKey; releaseLabel: string }) {
+  return <AdminContent initialTab={initialTab} releaseLabel={releaseLabel} />
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { axisTicks, bucketTrend, comparisonText, displayValue, type DailyRow } from '@/lib/visit-analytics-presentation';
+import { axisTicks, bucketTrend, comparisonText, displayValue, trendBucketRange, type DailyRow } from '@/lib/visit-analytics-presentation';
 
 const day = (index: number) => `2026-11-${String(index).padStart(2, '0')}`;
 const off = { visitors: false, views: false, visits: false, articleViews: false, originalClicks: false, feishuClicks: false, clicks: false };
@@ -53,5 +53,18 @@ describe('访问统计展示逻辑', () => {
   it('Y 轴刻度含 0 与峰值且不超过三个', () => {
     expect(axisTicks(0)).toEqual([0, 1]);
     expect(axisTicks(9)).toEqual([0, 5, 9]);
+  });
+
+  it('趋势桶区间给出完整日期或周区间，单日保持同一天', () => {
+    expect(trendBucketRange({ key: '2026-11-01', days: 1 })).toEqual({ start: '2026-11-01', end: '2026-11-01' });
+    expect(trendBucketRange({ key: '2026-11-01', days: 7 })).toEqual({ start: '2026-11-01', end: '2026-11-07' });
+    expect(trendBucketRange({ key: '2026-12-29', days: 7 })).toEqual({ start: '2026-12-29', end: '2027-01-04' });
+  });
+
+  it('真实 0 保留有记录标记，可直接用于单点展示', () => {
+    const buckets = bucketTrend([row(1, 0, false, { ...off, views: true })], 'views');
+    const recorded = buckets.filter((bucket) => bucket.hasRecord);
+    expect(recorded).toHaveLength(1);
+    expect(recorded[0]).toMatchObject({ hasRecord: true, value: 0 });
   });
 });

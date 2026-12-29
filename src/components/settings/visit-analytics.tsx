@@ -13,6 +13,7 @@ import {
   bucketTrend,
   comparisonText,
   displayValue,
+  trendBucketRange,
   type Availability,
   type ComparisonTone,
   type DailyRow,
@@ -321,6 +322,9 @@ function TrendChart({ buckets, label }: { buckets: TrendBucket[]; label: string 
   const y = (value: number) => pad.top + innerHeight - (value / max) * innerHeight;
   // 无采集记录才显示空态；"有记录但值为 0"是真实数据，必须画在 0 线上。
   const empty = buckets.every((bucket) => !bucket.hasRecord);
+  const recordedBuckets = buckets.filter((bucket) => bucket.hasRecord);
+  const singleBucket = recordedBuckets.length === 1 ? recordedBuckets[0] : null;
+  const singleRange = singleBucket ? trendBucketRange(singleBucket) : null;
   const segments: string[] = [];
   let current = '';
   buckets.forEach((bucket, index) => {
@@ -344,38 +348,59 @@ function TrendChart({ buckets, label }: { buckets: TrendBucket[]; label: string 
   };
 
   return <div ref={containerRef} className="relative w-full">
-    <svg width="100%" height={height} viewBox={`0 0 ${width} ${height}`} role="img"
-      aria-label={`每日${label}趋势，详细数值见下方表格`} onMouseMove={handleMove} onMouseLeave={() => setHover(null)}>
-      {ticks.map((tick) => (
-        <g key={tick}>
-          <line x1={pad.left} x2={width - pad.right} y1={y(tick)} y2={y(tick)} stroke="currentColor" strokeOpacity="0.15" />
-          <text x={pad.left - 6} y={y(tick) + 4} textAnchor="end" className="fill-muted-foreground" fontSize="10">{tick}</text>
-        </g>
-      ))}
-      {labelIndexes.map((index) => {
-        const bucket = buckets[index];
-        // 单日桶 label 是 YYYY-MM-DD，取 MM-DD；周桶 label 是「MM-DD 起 N 天」，取起始 MM-DD。
-        // 不能用统一的 slice(5)，否则周桶三个标签都会变成「 起 N 天」这种无意义重复文本。
-        const tickLabel = !bucket ? '' : bucket.days > 1 ? bucket.label.slice(0, 5) : bucket.label.slice(5);
-        return <text key={index} x={x(index)} y={height - 6} textAnchor={index === 0 ? 'start' : index === buckets.length - 1 ? 'end' : 'middle'}
-          className="fill-muted-foreground" fontSize="10">{tickLabel}</text>;
-      })}
-      {segments.map((path, index) => <path key={index} d={path} fill="none" stroke="hsl(var(--primary))" strokeWidth="2" strokeLinejoin="round" />)}
-      {/* 每个有效点都画 marker，否则"今天/昨天"单点区间只有 M 命令，图上什么都看不到。 */}
-      {buckets.map((bucket, index) => bucket.hasRecord && (
-        <circle key={bucket.key} cx={x(index)} cy={y(bucket.value)} r={hover === index ? 3.5 : 2} fill="hsl(var(--primary))" />
-      ))}
-      {empty && <text x={width / 2} y={height / 2} textAnchor="middle" className="fill-muted-foreground" fontSize="12">所选范围暂无{label}数据</text>}
-    </svg>
-    {hover != null && buckets[hover] && (
-      <div className="pointer-events-none absolute top-0 z-10 rounded-md border border-border bg-popover px-2.5 py-1.5 text-[11px] shadow-md"
-        style={{ left: `${Math.min(88, Math.max(0, (x(hover) / width) * 100))}%` }}>
-        <div className="tabular-nums">{buckets[hover].label}</div>
-        <div className="tabular-nums">{buckets[hover].hasRecord
-          ? `${format(buckets[hover].value)} ${label}${buckets[hover].averaged ? '（日均）' : ''}`
-          : '无采集记录'}</div>
+    {singleBucket && singleRange ? (
+      <div className="rounded-lg border border-border bg-muted/20 px-4 py-3">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+          <span className="text-xs font-medium text-muted-foreground">{label}</span>
+          <span className="min-w-0 break-words text-xs tabular-nums text-muted-foreground">
+            {singleRange.start === singleRange.end ? singleRange.start : `${singleRange.start} 至 ${singleRange.end}`}
+          </span>
+        </div>
+        <div className="mt-1.5 flex flex-wrap items-baseline gap-x-2 gap-y-1">
+          <strong className="text-3xl font-semibold leading-none tabular-nums">{format(singleBucket.value)}</strong>
+          {singleBucket.averaged && <span className="text-xs text-muted-foreground">有记录日的日均值</span>}
+        </div>
+        <p className="mt-2 text-xs text-muted-foreground">仅有 1 个数据点，暂无法判断趋势。</p>
       </div>
-    )}
+    ) : <>
+      <svg width="100%" height={height} viewBox={`0 0 ${width} ${height}`} role="img"
+        aria-label={`每日${label}趋势，详细数值见下方表格`} onMouseMove={handleMove} onMouseLeave={() => setHover(null)}>
+        {ticks.map((tick) => (
+          <g key={tick}>
+            <line x1={pad.left} x2={width - pad.right} y1={y(tick)} y2={y(tick)} stroke="currentColor" strokeOpacity="0.15" />
+            <text x={pad.left - 6} y={y(tick) + 4} textAnchor="end" className="fill-muted-foreground" fontSize="10">{tick}</text>
+          </g>
+        ))}
+        {labelIndexes.map((index) => {
+          const bucket = buckets[index];
+          // 单日桶 label 是 YYYY-MM-DD，取 MM-DD；周桶 label 是「MM-DD 起 N 天」，取起始 MM-DD。
+          // 不能用统一的 slice(5)，否则周桶三个标签都会变成「 起 N 天」这种无意义重复文本。
+          const tickLabel = !bucket ? '' : bucket.days > 1 ? bucket.label.slice(0, 5) : bucket.label.slice(5);
+          return <text key={index} x={x(index)} y={height - 6} textAnchor={index === 0 ? 'start' : index === buckets.length - 1 ? 'end' : 'middle'}
+            className="fill-muted-foreground" fontSize="10">{tickLabel}</text>;
+        })}
+        {segments.map((path, index) => <path key={index} d={path} fill="none" stroke="var(--primary)" strokeWidth="2" strokeLinejoin="round" />)}
+        {/* 每个有效点都画 marker，否则孤立点和单日区间只有 M 命令，图上什么都看不到。
+            孤立点放大到半径 4，连续点保持小半径避免密集时相互遮挡。 */}
+        {buckets.map((bucket, index) => {
+          if (!bucket.hasRecord) return null;
+          const isolated = !buckets[index - 1]?.hasRecord && !buckets[index + 1]?.hasRecord;
+          const radius = hover === index ? 4.5 : isolated ? 4 : 2;
+          return <circle key={bucket.key} cx={x(index)} cy={y(bucket.value)} r={radius}
+            fill="var(--primary)" stroke="var(--card)" strokeWidth={isolated ? 1.5 : 1} />;
+        })}
+        {empty && <text x={width / 2} y={height / 2} textAnchor="middle" className="fill-muted-foreground" fontSize="12">所选范围暂无{label}数据</text>}
+      </svg>
+      {hover != null && buckets[hover] && (
+        <div className="pointer-events-none absolute top-0 z-10 rounded-md border border-border bg-popover px-2.5 py-1.5 text-[11px] shadow-md"
+          style={{ left: `${Math.min(88, Math.max(0, (x(hover) / width) * 100))}%` }}>
+          <div className="tabular-nums">{buckets[hover].label}</div>
+          <div className="tabular-nums">{buckets[hover].hasRecord
+            ? `${format(buckets[hover].value)} ${label}${buckets[hover].averaged ? '（日均）' : ''}`
+            : '无采集记录'}</div>
+        </div>
+      )}
+    </>}
   </div>;
 }
 

@@ -86,6 +86,13 @@ export function bucketTrend(days: DailyRow[], metric: MetricKey): TrendBucket[] 
   return buckets;
 }
 
+/** 趋势桶覆盖的完整日期区间；单日桶起止相同，周桶按天数推算末日。 */
+export function trendBucketRange(bucket: Pick<TrendBucket, 'key' | 'days'>): { start: string; end: string } {
+  if (bucket.days <= 1) return { start: bucket.key, end: bucket.key };
+  const end = new Date(Date.parse(`${bucket.key}T00:00:00Z`) + (bucket.days - 1) * 86400000).toISOString().slice(0, 10);
+  return { start: bucket.key, end };
+}
+
 export type ComparisonTone = 'up' | 'down' | 'flat' | 'muted';
 
 /**

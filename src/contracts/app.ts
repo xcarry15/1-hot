@@ -1,1 +1,3 @@
-export const APP_VERSION = '0.2.0';
+import packageInfo from '../../package.json'
+
+export const APP_VERSION = packageInfo.version

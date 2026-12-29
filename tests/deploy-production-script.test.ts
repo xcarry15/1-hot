@@ -231,6 +231,7 @@ deployDescribe('production release deployment', () => {
     expect(commandLog).not.toMatch(/pm2 start .*(?:--instances|\s-i\s|cluster)/);
     expect(commandLog).not.toMatch(/(?:^|\n)nginx /);
     expect(existsSync(path.join(APP_DIR, 'releases', 'release-one', '.next'))).toBe(true);
+    expect(readFileSync(path.join(APP_DIR, 'releases', 'release-one', '.release-id'), 'utf8').trim()).toBe('release-one');
   });
 
   it('reset 生产数据缺少显式确认时在停止服务或备份前拒绝', () => {

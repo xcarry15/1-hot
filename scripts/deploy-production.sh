@@ -219,6 +219,7 @@ RELEASE_TARGET="$RELEASES_DIR/$RELEASE_ID"
 tar -xzf "$RELEASE_ARCHIVE" -C "$RELEASE_STAGING_DIR"
 [[ -f "$RELEASE_STAGING_DIR/package.json" ]] || { echo 'Release archive is invalid' >&2; exit 1; }
 [[ -d "$RELEASE_STAGING_DIR/prisma/migrations" ]] || { echo 'Release archive is missing prisma migrations' >&2; exit 1; }
+printf '%s\n' "$RELEASE_ID" > "$RELEASE_STAGING_DIR/.release-id"
 mapfile -t EXPECTED_MIGRATIONS < <(find "$RELEASE_STAGING_DIR/prisma/migrations" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort)
 [[ "${#EXPECTED_MIGRATIONS[@]}" -gt 0 ]] || { echo 'Release archive contains no migrations' >&2; exit 1; }
 EXPECTED_MIGRATION_SQL="$(printf "'%s'," "${EXPECTED_MIGRATIONS[@]}")"
