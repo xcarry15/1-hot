@@ -68,28 +68,3 @@ export function isFilterStateActive(s: FilterState): boolean {
 }
 
 export type { ArticleProgress, DiscardedRow, SourceProgress, StepStatus } from '@/contracts/crawl-log'
-
-export interface SessionStats {
-  totalSources: number
-  currentSource: number
-  sourceName: string
-  newArticles: number
-  aiProcessed: number
-  pushed: number
-  errors: number
-  isRunning: boolean
-  stageLabel?: string
-}
-
-export type StageKey = 'collect' | 'process' | 'ai' | 'cluster' | 'push' | 'all'
-
-export type StageLoading = Record<StageKey, boolean>
-
-export const EMPTY_STAGE_LOADING: StageLoading = {
-  collect: false,
-  process: false,
-  ai: false,
-  cluster: false,
-  push: false,
-  all: false,
-}

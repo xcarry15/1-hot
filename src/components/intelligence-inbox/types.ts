@@ -14,11 +14,6 @@ export interface ArticleEditorialDraft {
   keyPoints: string;
 }
 
-export interface EventKeyParts {
-  subjects: string;
-  action: string;
-  object: string;
-}
 
 export interface PushTargetSummary {
   label: string;

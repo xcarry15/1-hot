@@ -8,39 +8,26 @@
 import {
   AI_STATUS_VALUES,
   CLUSTER_STATUS_VALUES,
-  FETCH_STATUS_VALUES,
-  PUBLIC_OVERRIDE_VALUES,
-  PUBLIC_STATUS_VALUES,
 } from '@/contracts/state'
 import type {
   AIStatus,
   ClusterStatus,
   FetchStatusValue,
-  PublicOverride,
-  PublicStatus,
 } from '@/contracts/state'
 
-export const ARTICLE_FETCH_STATUSES = FETCH_STATUS_VALUES
 export const ARTICLE_AI_STATUSES = AI_STATUS_VALUES
 export const ARTICLE_CLUSTER_STATUSES = CLUSTER_STATUS_VALUES
-export const ARTICLE_PUBLIC_OVERRIDES = PUBLIC_OVERRIDE_VALUES
-export const ARTICLE_PUBLIC_STATUSES = PUBLIC_STATUS_VALUES
 
 export type ArticleFetchStatus = FetchStatusValue
 export type ArticleAiStatus = AIStatus
 export type ArticleClusterStatus = ClusterStatus
-export type ArticlePublicOverride = PublicOverride
-export type ArticlePublicStatus = PublicStatus
 
 function isIn<T extends string>(values: readonly T[], value: string): value is T {
   return values.includes(value as T)
 }
 
-export const isArticleFetchStatus = (value: string): value is ArticleFetchStatus => isIn(ARTICLE_FETCH_STATUSES, value)
 export const isArticleAiStatus = (value: string): value is ArticleAiStatus => isIn(ARTICLE_AI_STATUSES, value)
 export const isArticleClusterStatus = (value: string): value is ArticleClusterStatus => isIn(ARTICLE_CLUSTER_STATUSES, value)
-export const isArticlePublicOverride = (value: string): value is ArticlePublicOverride => isIn(ARTICLE_PUBLIC_OVERRIDES, value)
-export const isArticlePublicStatus = (value: string): value is ArticlePublicStatus => isIn(ARTICLE_PUBLIC_STATUSES, value)
 
 export interface ArticleWorkflowState {
   fetchStatus: string

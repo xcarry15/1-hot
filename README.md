@@ -158,7 +158,7 @@ tests/                   Vitest 测试
 scripts/                 生产初始化、自动部署和数据库维护脚本
 bat/                     Windows 初始化、部署打包与运维说明
 .github/workflows/       CI 与生产部署工作流
-docs/                    公开端视觉参考
+docs/                    审计、整改与调研记录
 ```
 
 ## 本地运行

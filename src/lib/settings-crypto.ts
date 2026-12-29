@@ -274,11 +274,6 @@ export function containsEncryptedSettingValue(value: string): boolean {
   return value.includes(ENVELOPE_PREFIX);
 }
 
-/** 取出 envelope 中的 keyId（用于日志，不泄漏密钥/明文）；无 keyId 的历史值返回 null。 */
-export function readEnvelopeKeyId(value: string): string | null {
-  const match = value.match(/enc:v1:k[0-9a-f]{12}:/i);
-  return match ? match[0].slice('enc:v1:'.length, -1) : null;
-}
 
 /**
  * 用显式提供的旧/新密钥重加密一个设置值，全程不读取默认密钥，也不输出明文。

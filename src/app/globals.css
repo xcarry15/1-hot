@@ -141,8 +141,7 @@
 .public-section-enter,
 .public-article-motion,
 .public-notice-enter,
-.public-popover-enter,
-.public-mobile-nav-enter {
+.public-popover-enter {
   animation-duration: var(--public-motion-base);
   animation-fill-mode: both;
   animation-name: public-fade-in;
@@ -187,10 +186,6 @@
 
 .public-popover-enter {
   animation-duration: 170ms;
-}
-
-.public-mobile-nav-enter {
-  animation-duration: 180ms;
 }
 
 .public-pressable {
@@ -252,8 +247,7 @@
   .public-section-enter,
   .public-article-motion,
   .public-notice-enter,
-  .public-popover-enter,
-  .public-mobile-nav-enter {
+  .public-popover-enter {
     animation: none;
   }
 

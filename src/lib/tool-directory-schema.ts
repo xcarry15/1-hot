@@ -159,8 +159,6 @@ export function formatToolSchemaError(error: z.ZodError): string {
 
 export type ToolCreateInput = z.infer<typeof toolCreateSchema>;
 export type ToolUpdateInput = z.infer<typeof toolUpdateSchema>;
-export type ToolReorderInput = z.infer<typeof toolReorderSchema>;
 export type ToolCategoryCreateInput = z.infer<typeof toolCategoryCreateSchema>;
 export type ToolCategoryUpdateInput = z.infer<typeof toolCategoryUpdateSchema>;
-export type ToolCategoryReorderInput = z.infer<typeof toolCategoryReorderSchema>;
 export type ToolDirectorySnapshotInput = z.infer<typeof toolDirectorySnapshotSchema>;

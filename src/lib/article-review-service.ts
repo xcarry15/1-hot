@@ -42,11 +42,3 @@ export async function setLowConfidenceDisposition(
   });
   return true;
 }
-
-export async function listArticleReviewAudits(articleId: string) {
-  return db.articleReviewAudit.findMany({
-    where: { articleId },
-    orderBy: { createdAt: 'desc' },
-    take: 100,
-  });
-}

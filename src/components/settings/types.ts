@@ -8,7 +8,6 @@ import type { PromptBlockKey } from '@/lib/prompts'
 import { FRONTEND_SETTING_KEYS as CATALOG_FRONTEND_SETTING_KEYS } from '@/lib/settings-catalog'
 import type { AIProviderId } from '@/contracts/ai-provider'
 
-export type { AIProviderId } from '@/contracts/ai-provider'
 export type { WebhookConfig } from '@/contracts/webhook'
 
 export interface ProviderConfig {

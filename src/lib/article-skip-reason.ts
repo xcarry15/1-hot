@@ -66,7 +66,3 @@ export const technicalSkipWhere = (): Prisma.ArticleWhereInput =>
 
 export const contentShortSkipWhere = (): Prisma.ArticleWhereInput =>
   skipCodeWhere(SKIP_CODES.contentShort, '内容不足');
-
-/** 原生 SQL 等价条件（含旧行兼容），用于不能使用 Prisma 查询构造器的队列。 */
-export const TECHNICAL_SKIP_SQL = `(skipCode = 'technical_exhausted' OR (skipCode = '' AND skipReason LIKE 'AI 连续失败%'))`;
-export const CONTENT_SHORT_SKIP_SQL = `(skipCode = 'content_short' OR (skipCode = '' AND skipReason LIKE '内容不足%'))`;

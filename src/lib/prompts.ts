@@ -284,12 +284,6 @@ export function buildStep2Prompt(
 // 打分权重元数据（动态权重，设置区可调）
 // ════════════════════════════════════════════════════════════════
 
-export interface ScoreWeightMeta {
-  key: 'ai_weight_event' | 'ai_weight_content';
-  label: string;
-  sourceMax: number;
-  defaultWeight: number;
-}
 
 export const SCORE_WEIGHT_META = {
   event: {
@@ -306,7 +300,6 @@ export const SCORE_WEIGHT_META = {
   },
 } as const;
 
-export type ScoreWeightKey = 'ai_weight_event' | 'ai_weight_content';
 
 export const DEFAULT_PROMPT_SETTINGS = {
   ai_system_prompt: DEFAULT_SYSTEM_PROMPT,

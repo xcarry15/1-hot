@@ -27,8 +27,6 @@ import { isRequestAborted } from '@/lib/request-json.client'
 const ATTENTION_REFRESH_MIN_INTERVAL_MS = 1_000
 const ATTENTION_SNAPSHOT_MAX_AGE_MS = 5_000
 
-export type { CrawlLogSnapshot, JobSnapshot } from '@/contracts/crawl-log'
-
 interface UseCrawlLogSnapshotOptions {
   /** 页面是否处于前台；隐藏但保留挂载时暂停请求。 */
   enabled?: boolean
@@ -47,12 +45,6 @@ interface UseCrawlLogSnapshotReturn {
   lastSyncedAt: number | null
   refreshSnapshot: () => Promise<boolean>
 }
-
-/**
- * 单次拉取 snapshot，返回最新数据或抛错。
- * 抽成模块级函数便于测试。
- */
-export { fetchCrawlLogSnapshot }
 
 export function useCrawlLogSnapshot(
   options: UseCrawlLogSnapshotOptions = {},

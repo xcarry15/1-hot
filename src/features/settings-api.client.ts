@@ -14,7 +14,7 @@
 import { requestJson } from '@/lib/request-json.client';
 import type { PromptVersionSnapshot } from '@/lib/prompts';
 import type { ProxyBatchTestResult, ProxyTestResult } from '@/contracts/proxy';
-export type { ProxyBatchTestResult, ProxyTestResult } from '@/contracts/proxy';
+export type { ProxyTestResult } from '@/contracts/proxy';
 
 /** Settings 行级 key→value 映射：与前端 Settings interface 一致。 */
 export type SettingsMap = Record<string, string>;
@@ -104,12 +104,6 @@ export async function saveSettings(
   return result;
 }
 
-export interface SettingsSaveResult {
-  ok: true;
-  success?: boolean;
-  rebuildQueued?: boolean;
-  rebuildJobQueued?: boolean;
-}
 
 /**
  * 解密指定敏感字段。服务端仍会以 SENSITIVE_SETTING_KEYS 做白名单过滤，

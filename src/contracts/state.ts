@@ -1,8 +1,6 @@
 import { z } from 'zod';
 
 export const JOB_TYPE_VALUES = ['full', 'collect', 'process', 'ai', 'cluster', 'push', 'maintenance'] as const;
-export const JOB_TYPE_CODEC = z.enum(JOB_TYPE_VALUES);
-export type JobTypeValue = z.infer<typeof JOB_TYPE_CODEC>;
 
 export const AI_STATUS_VALUES = ['pending', 'done', 'failed', 'skipped'] as const;
 export const AI_STATUS_CODEC = z.enum(AI_STATUS_VALUES);
@@ -21,16 +19,7 @@ export const PUBLIC_STATUS_CODEC = z.enum(PUBLIC_STATUS_VALUES);
 export type PublicStatus = z.infer<typeof PUBLIC_STATUS_CODEC>;
 
 export const PUBLIC_OVERRIDE_VALUES = ['auto', 'public', 'hidden'] as const;
-export const PUBLIC_OVERRIDE_CODEC = z.enum(PUBLIC_OVERRIDE_VALUES);
-export type PublicOverride = z.infer<typeof PUBLIC_OVERRIDE_CODEC>;
-
-export const EVENT_STATUS_VALUES = ['active', 'merged', 'archived'] as const;
-export const EVENT_STATUS_CODEC = z.enum(EVENT_STATUS_VALUES);
-export type EventStatus = z.infer<typeof EVENT_STATUS_CODEC>;
-
-export const EVENT_REVIEW_STATUS_VALUES = ['confirmed', 'pending'] as const;
-export const EVENT_REVIEW_STATUS_CODEC = z.enum(EVENT_REVIEW_STATUS_VALUES);
-export type EventReviewStatus = z.infer<typeof EVENT_REVIEW_STATUS_CODEC>;
+export type PublicOverride = (typeof PUBLIC_OVERRIDE_VALUES)[number];
 
 /** 公开统计口径：一次通过 800ms 观察确认的浏览请求计为 1 次，不代表去重访客数。 */
 export const PUBLIC_INTERACTION_METRIC = 'confirmed_request_count' as const;

@@ -47,11 +47,6 @@ export async function moveEventArticle(eventId: string, articleId: string, targe
   });
 }
 
-export async function confirmEventIndependent(eventId: string, articleId: string): Promise<void> {
-  await requestJson('POST', `/api/events/${encodeURIComponent(eventId)}/confirm-independent`, {
-    body: { articleId },
-  });
-}
 
 export interface ConfirmBatchFailure {
   articleId: string;
