@@ -1,7 +1,7 @@
 import { db } from '@/lib/db'
 import { assertNotAborted } from '@/lib/worker-stop'
 import { getPushTargetStatesForEvents, pushEventToFeishu } from '@/lib/push/delivery'
-import { isWithinConfiguredQuietHours, pushableWhere, readPushSettings, type PushSettings } from '@/lib/push/policy'
+import { findPushableEventBatch, isWithinConfiguredQuietHours, readPushSettings, type PushSettings } from '@/lib/push/policy'
 import { getWebhookConfigs } from '@/lib/settings'
 
 const PUSH_EVENT_BATCH_SIZE = 100
@@ -35,12 +35,7 @@ export async function pushAllUnpushed(
       return { success, failed, skipped }
     }
     assertNotAborted(signal)
-    const events = await db.event.findMany({
-      where: pushableWhere(snap, options?.retryOnly),
-      include: { representativeArticle: { select: { score: true } } },
-      orderBy: { lastSeenAt: 'desc' },
-      take: PUSH_EVENT_BATCH_SIZE,
-    })
+    const events = await findPushableEventBatch(snap, options?.retryOnly, PUSH_EVENT_BATCH_SIZE)
     if (events.length === 0) break
 
     const targetStatesByEvent = await getPushTargetStatesForEvents(events.map(event => event.id))

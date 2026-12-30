@@ -35,6 +35,46 @@ export function buildClusterPendingWhere(now = new Date(), forceRetry = false): 
   };
 }
 
+const clusterQueueRetryLimit = Prisma.raw(String(EVENT_CLUSTER_MAX_RETRIES));
+
+function buildClusterQueueQuerySql(nowMs: number, retryWindow: boolean, limit?: number) {
+  const retryFilter = retryWindow
+    ? Prisma.sql`AND (articles.nextClusterRetryAt IS NULL OR articles.nextClusterRetryAt <= ${nowMs})`
+    : Prisma.empty;
+  const limitClause = limit === undefined ? Prisma.empty : Prisma.sql`LIMIT ${limit}`;
+  return Prisma.sql`
+    SELECT articles.id, articles.title
+    FROM articles INDEXED BY articles_cluster_queue_idx
+    WHERE articles.fetchStatus = 'fetched'
+      AND articles.aiStatus = 'done'
+      AND articles.eventId IS NULL
+      AND EXISTS (
+        SELECT 1 FROM sources s
+        WHERE s.id = articles.sourceId AND s.deletedAt IS NULL AND s.id IS NOT NULL
+      )
+      AND (articles.technicalIgnoredAt IS NULL OR (
+        articles.technicalIgnoredStages <> '' AND articles.technicalIgnoredStages NOT LIKE '%|cluster|%'
+      ))
+      AND (
+        articles.clusterStatus = 'pending'
+        OR articles.clusterStatus = 'needs_review'
+        OR (articles.clusterStatus = 'failed' AND articles.clusterRetryCount < ${clusterQueueRetryLimit})
+      )
+      ${retryFilter}
+    ORDER BY articles.publishedAt ASC, articles.createdAt ASC
+    ${limitClause}
+  `;
+}
+
+async function countClusterQueue(nowMs: number, retryWindow: boolean): Promise<number> {
+  const [row] = await db.$queryRaw<Array<{ count: bigint | number }>>`
+    SELECT COUNT(*) AS count FROM (
+      ${buildClusterQueueQuerySql(nowMs, retryWindow)}
+    ) AS queue_rows
+  `;
+  return Number(row?.count ?? 0);
+}
+
 export async function clusterAllPending(
   signal?: AbortSignal,
   jobId?: string,
@@ -56,29 +96,23 @@ export async function clusterAllPending(
   // 已尝试过的文章必须遵守 nextClusterRetryAt，避免同一 Job 内无退避地反复
   // 重聚类失败文章（markClusterFailure 不改 eventId，文章不会离开 where）。
   const attemptedArticleIds = new Set<string>();
-  const pendingWhere = (): Prisma.ArticleWhereInput => ({
-    ...buildClusterPendingWhere(new Date(), forceRetry),
-    ...(forceRetry && attemptedArticleIds.size === 0 ? {} : {
-      OR: [
-        { nextClusterRetryAt: null },
-        { nextClusterRetryAt: { lte: new Date() } },
-      ],
-    }),
-  });
-  const total = await db.article.count({ where: pendingWhere() });
+  const total = await countClusterQueue(Date.now(), !forceRetry);
   if (jobId) await startJobStage(jobId, { stage: 'cluster', total });
   let processed = 0;
   let errors = 0;
   while (true) {
     await assertWorkerCanWrite(signal);
-    const articles = await db.article.findMany({
-      where: pendingWhere(),
-      select: { id: true, title: true },
-      // 事件候选以发布时间窗召回。历史补采按入库时间会打乱事件先后，
-      // 导致同一新闻无法稳定进入同一轮候选池。
-      orderBy: [{ publishedAt: 'asc' }, { createdAt: 'asc' }],
-      take: MAX_CLUSTER_BATCH,
-    });
+    // 事件候选以发布时间窗召回。历史补采按入库时间会打乱事件先后，
+    // 导致同一新闻无法稳定进入同一轮候选池。
+    // 队列查询固定使用 articles_cluster_queue_idx，只包含 pending/needs_review/
+    // 尚可重试 failed，不会因历史上已耗尽重试的 failed 文章线性扫描。
+    const articles = await db.$queryRaw<Array<{ id: string; title: string }>>`
+      ${buildClusterQueueQuerySql(
+        Date.now(),
+        !forceRetry || attemptedArticleIds.size > 0,
+        MAX_CLUSTER_BATCH,
+      )}
+    `;
     if (articles.length === 0) break;
     for (const article of articles) {
       attemptedArticleIds.add(article.id);

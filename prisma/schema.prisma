@@ -123,19 +123,13 @@ model Article {
   @@unique([url])
   @@index([contentHash])
   @@index([eventKey, publishedAt])
-  @@index([eventId, createdAt])
-  @@index([eventId, publishedAt, createdAt])
   @@index([clusterStatus, nextClusterRetryAt, createdAt])
-  @@index([fetchStatus])
-  @@index([fetchStatus, nextFetchRetryAt, createdAt])
+  @@index([fetchStatus, createdAt, id])
   @@index([technicalIgnoredAt, updatedAt])
-  @@index([aiStatus, createdAt])
   // AI worker filters by status + retry window, then processes oldest rows first.
-  @@index([aiStatus, nextAiRetryAt, createdAt])
-  @@index([brand, createdAt])
+  @@index([publishedAt, createdAt, id])
   @@index([publicOverride, publishedAt])
   @@index([publicStatus, publishedAt])
-  @@index([publicStatus, publicContentUpdatedAt])
   @@map("articles")
 }
 
@@ -156,6 +150,11 @@ model Event {
   publicDateKey           String    @default("")
   publicSortAt            DateTime?
   pushedAt                DateTime?
+  // 推送检查的物化代表资格，由 migration 触发器随代表文章/来源/技术忽略状态同步；
+  // 仅用于把冷历史从不满足固定门禁的推送扫描中裁掉，推送语义仍以完整门禁为准。
+  pushRepScore            Int       @default(0)
+  pushRepRelevance        Int       @default(0)
+  pushRepEligible         Boolean   @default(false)
   // 公开入口以 Event.id 为主键，互动累计值必须随 Event 保存，不能绑在可能变更的代表 Article 上。
   viewCount               Int       @default(0)
   originalClickCount      Int       @default(0)
@@ -183,7 +182,6 @@ model Event {
   @@index([status, clusterReviewStatus, lastSeenAt])
   @@index([publicStatus, publicSortAt])
   @@index([status, publicStatus, publicDateKey, publicSortAt])
-  @@index([pushedAt, nextPushRetryAt])
   @@map("events")
 }
 

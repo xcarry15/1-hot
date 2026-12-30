@@ -13,7 +13,7 @@ import { AUTOMATIC_ARTICLE_SOURCE_FILTER } from '@/lib/pipeline/eligibility';
  *     · 关键字 DB 异常仅 console.error 不阻塞主流程
  *     · repair 只处理近 7 天 fetched 且有 rawContent 的文章
  */
-import type { Article } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { db } from '@/lib/db';
 import { evaluateKeywordFilterDecision, evaluateKeywordMatch } from '@/lib/filter';
 import { ARTICLE_FETCH_TIMEOUT_MS, fetchArticleDetail, markArticleFetchFailure } from '@/lib/detail-fetcher';
@@ -48,39 +48,66 @@ export async function processAllPending(signal?: AbortSignal, jobId?: string, fo
 
   // 重置"已抓取但正文为空"的文章，让它们重新进详情页流程。
   // 只恢复尚未归属/未公开的空正文历史文章；已归属或已公开文章不得被常规 process 静默降级。
-  await db.article.updateMany({
-    where: {
-      ...AUTOMATIC_ARTICLE_SOURCE_FILTER,
-      cleanContent: '',
-      fetchStatus: 'fetched',
-      ...notIgnoredForTechnicalStage('process'),
-      eventId: null,
-      clusterStatus: 'pending',
-      publicStatus: 'unpublished',
-    },
-    data: { fetchStatus: 'pending', fetchError: null },
-  });
+  // 该条件平时命中 0 行，部分索引 articles_process_reset_idx 仅包含候选行；
+  // 使用固定 INDEXED BY 避免 SQLite 在空索引时改走全历史索引。
+  const resetTimestamp = Date.now();
+  await db.$executeRaw`
+    UPDATE articles INDEXED BY articles_process_reset_idx
+    SET fetchStatus = 'pending', fetchError = NULL, updatedAt = ${resetTimestamp}
+    WHERE EXISTS (
+      SELECT 1 FROM sources s
+      WHERE s.id = articles.sourceId AND s.deletedAt IS NULL AND s.id IS NOT NULL
+    )
+      AND articles.cleanContent = ''
+      AND articles.fetchStatus = 'fetched'
+      AND (articles.technicalIgnoredAt IS NULL OR (
+        articles.technicalIgnoredStages <> '' AND articles.technicalIgnoredStages NOT LIKE '%|process|%'
+      ))
+      AND articles.eventId IS NULL
+      AND articles.clusterStatus = 'pending'
+      AND articles.publicStatus = 'unpublished'
+  `;
 
   // 只恢复仍在自动重试额度内、且退避已到期的失败文章。
   // 达到上限的文章保留 failed 终态，等待人工重试或忽略。
+  // 使用仅包含 failed 行的部分索引，避免历史 fetched 文章占用重试索引。
   await assertWorkerCanWrite(signal);
-  await db.article.updateMany({
-    where: {
-      ...AUTOMATIC_ARTICLE_SOURCE_FILTER,
-      fetchStatus: 'failed',
-      fetchRetryCount: { lt: PROCESS_MAX_RETRIES },
-      ...notIgnoredForTechnicalStage('process'),
-      ...(forceRetry ? {} : { nextFetchRetryAt: { lte: new Date() } }),
-    },
-    data: { fetchStatus: 'pending' },
-  });
+  const failedRetryAt = Date.now();
+  await db.$executeRaw`
+    UPDATE articles INDEXED BY articles_fetch_failed_retry_idx
+    SET fetchStatus = 'pending', updatedAt = ${failedRetryAt}
+    WHERE articles.fetchStatus = 'failed'
+      AND articles.fetchRetryCount < ${PROCESS_MAX_RETRIES}
+      AND (articles.technicalIgnoredAt IS NULL OR (
+        articles.technicalIgnoredStages <> '' AND articles.technicalIgnoredStages NOT LIKE '%|process|%'
+      ))
+      AND EXISTS (
+        SELECT 1 FROM sources s
+        WHERE s.id = articles.sourceId AND s.deletedAt IS NULL AND s.id IS NOT NULL
+      )
+      ${forceRetry ? Prisma.empty : Prisma.sql`AND articles.nextFetchRetryAt <= ${failedRetryAt}`}
+  `;
 
   const pendingWhere = {
     ...AUTOMATIC_ARTICLE_SOURCE_FILTER,
     fetchStatus: 'pending' as const,
     ...notIgnoredForTechnicalStage('process'),
   };
-  const total = await db.article.count({ where: pendingWhere });
+  // 无待处理文章时也必须只访问 articles_process_pending_idx（空队列 O(1)），
+  // 不能依赖 SQLite 对 eventId/fetchStatus 低选择性的估算。
+  const [countRow] = await db.$queryRaw<Array<{ count: bigint | number }>>`
+    SELECT COUNT(*) AS count
+    FROM articles INDEXED BY articles_process_pending_idx
+    WHERE articles.fetchStatus = 'pending'
+      AND EXISTS (
+        SELECT 1 FROM sources s
+        WHERE s.id = articles.sourceId AND s.deletedAt IS NULL AND s.id IS NOT NULL
+      )
+      AND (articles.technicalIgnoredAt IS NULL OR (
+        articles.technicalIgnoredStages <> '' AND articles.technicalIgnoredStages NOT LIKE '%|process|%'
+      ))
+  `;
+  const total = Number(countRow?.count ?? 0);
   if (jobId) await startJobStage(jobId, { stage: 'process', total });
   let processed = 0;
   let errors = 0;
@@ -209,32 +236,65 @@ export async function repairPublishedDates(signal?: AbortSignal): Promise<void> 
     let cursor: { createdAt: Date; id: string } | null = null;
     while (true) {
       await assertWorkerCanWrite(signal);
-      const page: Array<Pick<Article, 'id' | 'title' | 'rawContent' | 'publishedAt' | 'createdAt' | 'eventId'>> = await db.article.findMany({
-        where: {
-          ...AUTOMATIC_ARTICLE_SOURCE_FILTER,
-          fetchStatus: 'fetched',
-          rawContent: { not: '' },
-          createdAt: { gte: sevenDaysAgo },
-          ...(cursor ? {
-            AND: [{
-              OR: [
-                { createdAt: { lt: cursor.createdAt } },
-                { createdAt: cursor.createdAt, id: { lt: cursor.id } },
-              ],
-            }],
-          } : {}),
-        },
-        select: { id: true, title: true, rawContent: true, publishedAt: true, createdAt: true, eventId: true },
-        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-        take: REPAIR_BATCH_SIZE,
-      });
+      type RepairPageRow = {
+        id: string;
+        title: string;
+        publishedAt: Date | number | string | null;
+        createdAt: Date | number | string;
+        eventId: string | null;
+      };
+      type RepairCandidate = {
+        id: string;
+        title: string;
+        publishedAt: Date | null;
+        createdAt: Date;
+        eventId: string | null;
+      };
+      // 第一段只按时间索引分页读取轻量字段；先判断哪些文章确实需要修复，
+      // 再按主键读取这些文章的 rawContent，避免把整段窗口的原始 HTML 都读入内存。
+      const rawPage: RepairPageRow[] = await db.$queryRaw<RepairPageRow[]>`
+        SELECT articles.id, articles.title, articles.publishedAt, articles.createdAt, articles.eventId
+        FROM articles INDEXED BY articles_fetchStatus_createdAt_id_idx
+        LEFT JOIN sources AS j0 ON j0.id = articles.sourceId
+        WHERE j0.deletedAt IS NULL AND j0.id IS NOT NULL
+          AND articles.fetchStatus = 'fetched'
+          AND articles.rawContent <> ''
+          AND articles.createdAt >= ${sevenDaysAgo.getTime()}
+          ${cursor ? Prisma.sql`AND (
+            articles.createdAt < ${cursor.createdAt.getTime()}
+            OR (articles.createdAt = ${cursor.createdAt.getTime()} AND articles.id < ${cursor.id})
+          )` : Prisma.empty}
+        ORDER BY articles.createdAt DESC, articles.id DESC
+        LIMIT ${REPAIR_BATCH_SIZE}
+      `;
+      const page: RepairCandidate[] = rawPage.map((row) => ({
+        id: row.id,
+        title: row.title,
+        eventId: row.eventId,
+        publishedAt: row.publishedAt === null ? null : new Date(row.publishedAt),
+        createdAt: new Date(row.createdAt),
+      }));
       if (page.length === 0) break;
 
       const needsRepair = page.filter(article =>
         !article.publishedAt || (article.publishedAt.getUTCHours() + article.publishedAt.getUTCMinutes() + article.publishedAt.getUTCSeconds()) === 0,
       );
-      for (let i = 0; i < needsRepair.length; i += 5) {
-        const batch = needsRepair.slice(i, i + 5);
+      const rawContentById = new Map<string, string>();
+      if (needsRepair.length > 0) {
+        await assertWorkerCanWrite(signal);
+        const rawRows = await db.$queryRaw<Array<{ id: string; rawContent: string }>>`
+          SELECT articles.id, articles.rawContent
+          FROM articles
+          WHERE articles.id IN (${Prisma.join(needsRepair.map((article) => article.id))})
+        `;
+        for (const row of rawRows) rawContentById.set(row.id, row.rawContent);
+      }
+      const repairPage = needsRepair.flatMap((article) => {
+        const rawContent = rawContentById.get(article.id);
+        return rawContent === undefined ? [] : [{ ...article, rawContent }];
+      });
+      for (let i = 0; i < repairPage.length; i += 5) {
+        const batch = repairPage.slice(i, i + 5);
         const results = await Promise.allSettled(
           batch.map(async (article) => {
             try {

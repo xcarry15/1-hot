@@ -55,6 +55,7 @@ import {
 } from './execution-stage-executors';
 import { JOB_TYPE_VALUES, parseJsonObject } from '@/contracts/state';
 import type { JobExecutor, JobType } from './execution-types';
+import type { JobStatus } from '@prisma/client';
 import { normalizeAiRecoveryBacklog } from './pipeline/ai-recovery';
 import { withJobResultSchema } from './job-result';
 
@@ -586,17 +587,16 @@ export async function resetOrphanedJobs(): Promise<{ requeued: number; failed: n
   try {
     await clearExpiredJobRunnerLease();
     const now = new Date();
-    const orphaned = await db.job.findMany({
-      where: {
-        status: { in: [...ACTIVE_JOB_STATUSES] },
-        OR: [
-          { leaseExpiresAt: null },
-          { leaseExpiresAt: { lt: now } },
-        ],
-      },
-      select: { id: true, status: true, attempt: true, maxAttempts: true },
-      take: 20,
-    });
+    // 固定命中仅含 running/cancel_requested 的部分索引；空队列不扫描历史 Job。
+    const orphaned = await db.$queryRaw<Array<{
+      id: string; status: JobStatus; attempt: number; maxAttempts: number;
+    }>>`
+      SELECT id, status, attempt, maxAttempts
+      FROM jobs INDEXED BY jobs_active_lease_idx
+      WHERE status IN ('running', 'cancel_requested')
+        AND (leaseExpiresAt IS NULL OR leaseExpiresAt < ${now.getTime()})
+      LIMIT 20
+    `;
     let requeued = 0;
     let failed = 0;
     let cancelled = 0;

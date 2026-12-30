@@ -1,10 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ articleFindMany: vi.fn(), articleFindFirst: vi.fn(), eventFindMany: vi.fn(), targetStates: vi.fn() }));
+const mocks = vi.hoisted(() => ({ articleFindMany: vi.fn(), queryRaw: vi.fn(), eventFindMany: vi.fn(), targetStates: vi.fn() }));
 vi.mock('@/lib/db', () => ({ db: {
-  article: { findFirst: mocks.articleFindFirst },
-  $queryRaw: (query: TemplateStringsArray) => query[0].includes('push_deliveries')
-    ? mocks.eventFindMany(query[0]) : mocks.articleFindMany(query[0]),
+  article: { findFirst: vi.fn() },
+  $queryRaw: (query: TemplateStringsArray, ...values: unknown[]) => {
+    const sql = query.join('?');
+    if (sql.includes('push_deliveries')) return mocks.eventFindMany(sql);
+    if (sql.includes('nextClusterRetryAt') && sql.includes('UNION ALL')) return mocks.queryRaw(sql, ...values);
+    return mocks.articleFindMany(sql);
+  },
 } }));
 vi.mock('@/lib/push/delivery', () => ({ getPushTargetStatesForEvents: mocks.targetStates }));
 
@@ -82,20 +86,17 @@ describe('technical work queue', () => {
   });
 
   it('AI 等待到期后会被技术恢复到期查询选中', async () => {
-    mocks.articleFindFirst.mockResolvedValue({ id: 'a-waiting' });
+    mocks.queryRaw.mockResolvedValueOnce([{ id: 'a-waiting' }]);
 
     await expect(hasDueTechnicalRecovery(new Date('2026-07-27T12:00:00Z'))).resolves.toBe(true);
-    expect(mocks.articleFindFirst).toHaveBeenCalledWith(expect.objectContaining({
-      where: expect.objectContaining({
-        OR: expect.arrayContaining([
-          expect.objectContaining({
-            AND: expect.arrayContaining([
-              { aiStatus: 'pending', nextAiRetryAt: { lte: new Date('2026-07-27T12:00:00Z') } },
-              expect.any(Object),
-            ]),
-          }),
-        ]),
-      }),
-    }));
+    const sql = mocks.queryRaw.mock.calls[0][0] as string;
+    expect(sql).toContain('articles.aiStatus = \'pending\'');
+    expect(sql).toContain('articles.nextAiRetryAt <=');
+    expect(sql).toContain('UNION ALL');
+  });
+
+  it('四个到期恢复分支都没有命中时返回 false', async () => {
+    mocks.queryRaw.mockResolvedValueOnce([]);
+    await expect(hasDueTechnicalRecovery(new Date('2026-07-27T12:00:00Z'))).resolves.toBe(false);
   });
 });

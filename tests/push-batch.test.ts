@@ -1,18 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
-  eventFindMany: vi.fn(),
   eventUpdateMany: vi.fn(),
   webhookConfigs: vi.fn(),
   targetStates: vi.fn(),
   pushEvent: vi.fn(),
-  pushableWhere: vi.fn(),
+  findPushableEventBatch: vi.fn(),
 }));
 
 vi.mock('@/lib/db', () => ({
   db: {
     event: {
-      findMany: mocks.eventFindMany,
       updateMany: mocks.eventUpdateMany,
     },
   },
@@ -24,7 +22,7 @@ vi.mock('@/lib/settings', () => ({
 
 vi.mock('@/lib/push/policy', () => ({
   PUSH_MAX_RETRIES: 5,
-  pushableWhere: mocks.pushableWhere,
+  findPushableEventBatch: mocks.findPushableEventBatch,
   readPushSettings: vi.fn(),
 }));
 
@@ -50,19 +48,19 @@ describe('pushAllUnpushed', () => {
     vi.clearAllMocks();
     mocks.webhookConfigs.mockResolvedValue([{ url: 'https://hook.example/a', remark: 'A', enabled: true }]);
     mocks.eventUpdateMany.mockResolvedValue({ count: 1 });
-    mocks.pushableWhere.mockReturnValue({ pushedAt: null });
+    mocks.findPushableEventBatch.mockResolvedValue([]);
     mocks.targetStates.mockImplementation(async (ids: string[]) => noTargetState(ids));
     mocks.pushEvent.mockResolvedValue({ status: 'completed' });
   });
 
   it('批量补偿任务每次查询均限制为到期重试', async () => {
-    mocks.eventFindMany.mockResolvedValueOnce([event('e1')]).mockResolvedValueOnce([]);
+    mocks.findPushableEventBatch.mockResolvedValueOnce([event('e1')]).mockResolvedValueOnce([]);
     await pushAllUnpushed(undefined, settings, undefined, { retryOnly: true });
-    expect(mocks.pushableWhere.mock.calls).toEqual([[settings, true], [settings, true]]);
+    expect(mocks.findPushableEventBatch.mock.calls).toEqual([[settings, true, 100], [settings, true, 100]]);
   });
 
   it('使用固定窗口持续清空积压，而不是一次载入全部 Event', async () => {
-    mocks.eventFindMany
+    mocks.findPushableEventBatch
       .mockResolvedValueOnce([event('e1', 80), event('e2', 95)])
       .mockResolvedValueOnce([event('e3', 90)])
       .mockResolvedValueOnce([]);
@@ -73,14 +71,14 @@ describe('pushAllUnpushed', () => {
       skipped: 0,
     });
 
-    expect(mocks.eventFindMany).toHaveBeenCalledTimes(3);
-    expect(mocks.eventFindMany.mock.calls.every(([query]) => query.take === 100)).toBe(true);
+    expect(mocks.findPushableEventBatch).toHaveBeenCalledTimes(3);
+    expect(mocks.findPushableEventBatch.mock.calls.every(([, , limit]) => limit === 100)).toBe(true);
     expect(mocks.pushEvent).toHaveBeenCalledTimes(3);
     expect(mocks.pushEvent.mock.calls.map(([eventId]) => eventId)).toEqual(['e2', 'e1', 'e3']);
   });
 
   it('结果未知的 Event 收口为人工处理，不会在后续窗口中反复被自动捞取', async () => {
-    mocks.eventFindMany
+    mocks.findPushableEventBatch
       .mockResolvedValueOnce([event('unknown')])
       .mockResolvedValueOnce([]);
     mocks.targetStates.mockResolvedValue(new Map([
@@ -98,11 +96,11 @@ describe('pushAllUnpushed', () => {
       data: expect.objectContaining({ pushBlockedReason: 'unknown_result', nextPushRetryAt: null }),
     });
     expect(mocks.pushEvent).not.toHaveBeenCalled();
-    expect(mocks.eventFindMany).toHaveBeenCalledTimes(2);
+    expect(mocks.findPushableEventBatch).toHaveBeenCalledTimes(2);
   });
 
   it('同批事件按顺序完成推送，后一个检查可观察前一个的投递结果', async () => {
-    mocks.eventFindMany.mockResolvedValueOnce([event('first', 90), event('duplicate', 80)]).mockResolvedValueOnce([]);
+    mocks.findPushableEventBatch.mockResolvedValueOnce([event('first', 90), event('duplicate', 80)]).mockResolvedValueOnce([]);
     let firstFinished = false;
     mocks.pushEvent.mockImplementation(async (id: string) => {
       if (id === 'first') {
@@ -116,10 +114,10 @@ describe('pushAllUnpushed', () => {
   });
 
   it('推送调用出现未收口异常时交给 Job 重试，避免 while 重复处理同一 Event', async () => {
-    mocks.eventFindMany.mockResolvedValue([event('broken')]);
+    mocks.findPushableEventBatch.mockResolvedValue([event('broken')]);
     mocks.pushEvent.mockRejectedValue(new Error('database unavailable'));
 
     await expect(pushAllUnpushed(undefined, settings)).rejects.toThrow('database unavailable');
-    expect(mocks.eventFindMany).toHaveBeenCalledTimes(1);
+    expect(mocks.findPushableEventBatch).toHaveBeenCalledTimes(1);
   });
 });

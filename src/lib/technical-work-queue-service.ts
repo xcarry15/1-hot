@@ -4,7 +4,7 @@ import { db } from '@/lib/db';
 import { getPushTargetStatesForEvents } from '@/lib/push/delivery';
 import { withTechnicalStageIgnore } from '@/lib/technical-ignore';
 import { isAiRetryWaiting, isTechnicalAiFailure } from '@/contracts/workflow';
-import { isTechnicalStageIgnored, notIgnoredForTechnicalStage, parseIgnoredTechnicalStages, type TechnicalStage } from '@/lib/technical-ignore';
+import { isTechnicalStageIgnored, parseIgnoredTechnicalStages, type TechnicalStage } from '@/lib/technical-ignore';
 
 export type TechnicalIssue = 'process_failed' | 'ai_failed' | 'ai_waiting' | 'cluster_failed' | 'push_failed';
 
@@ -73,19 +73,40 @@ export async function updateTechnicalIgnoreState(
  * 后 next*RetryAt 会被清空，因此自然转为人工处理，不会被自动任务反复捞取。
  */
 export async function hasDueTechnicalRecovery(now = new Date()): Promise<boolean> {
-  const article = await db.article.findFirst({
-    where: {
-      source: { is: { enabled: true, deletedAt: null } },
-      OR: [
-        { AND: [{ fetchStatus: 'failed', nextFetchRetryAt: { lte: now } }, notIgnoredForTechnicalStage('process')] },
-        { AND: [{ aiStatus: 'failed', nextAiRetryAt: { lte: now } }, notIgnoredForTechnicalStage('ai')] },
-        { AND: [{ aiStatus: 'pending', nextAiRetryAt: { lte: now } }, notIgnoredForTechnicalStage('ai')] },
-        { AND: [{ clusterStatus: 'failed', nextClusterRetryAt: { lte: now } }, notIgnoredForTechnicalStage('cluster')] },
-      ],
-    },
-    select: { id: true },
-  });
-  return Boolean(article);
+  // 每个分支单独按对应索引定位到期重试；UNION ALL + LIMIT 1 在任一分支持有
+  // 日志/测试桩时短路，空队列固定四次索引范围探测，不随历史文章线性增长。
+  const nowMs = now.getTime();
+  const rows = await db.$queryRaw<Array<{ id: string }>>`
+    SELECT articles.id FROM articles INDEXED BY articles_fetch_failed_retry_idx
+    WHERE articles.fetchStatus = 'failed' AND articles.nextFetchRetryAt <= ${nowMs}
+      AND (articles.technicalIgnoredAt IS NULL OR (
+        articles.technicalIgnoredStages <> '' AND articles.technicalIgnoredStages NOT LIKE '%|process|%'
+      ))
+      AND articles.sourceId IN (SELECT id FROM sources WHERE enabled = 1 AND deletedAt IS NULL)
+    UNION ALL
+    SELECT articles.id FROM articles INDEXED BY articles_ai_failed_retry_idx
+    WHERE articles.aiStatus = 'failed' AND articles.nextAiRetryAt <= ${nowMs}
+      AND (articles.technicalIgnoredAt IS NULL OR (
+        articles.technicalIgnoredStages <> '' AND articles.technicalIgnoredStages NOT LIKE '%|ai|%'
+      ))
+      AND articles.sourceId IN (SELECT id FROM sources WHERE enabled = 1 AND deletedAt IS NULL)
+    UNION ALL
+    SELECT articles.id FROM articles INDEXED BY articles_ai_pending_retry_idx
+    WHERE articles.aiStatus = 'pending' AND articles.nextAiRetryAt <= ${nowMs}
+      AND (articles.technicalIgnoredAt IS NULL OR (
+        articles.technicalIgnoredStages <> '' AND articles.technicalIgnoredStages NOT LIKE '%|ai|%'
+      ))
+      AND articles.sourceId IN (SELECT id FROM sources WHERE enabled = 1 AND deletedAt IS NULL)
+    UNION ALL
+    SELECT articles.id FROM articles
+    WHERE articles.clusterStatus = 'failed' AND articles.nextClusterRetryAt <= ${nowMs}
+      AND (articles.technicalIgnoredAt IS NULL OR (
+        articles.technicalIgnoredStages <> '' AND articles.technicalIgnoredStages NOT LIKE '%|cluster|%'
+      ))
+      AND articles.sourceId IN (SELECT id FROM sources WHERE enabled = 1 AND deletedAt IS NULL)
+    LIMIT 1
+  `;
+  return rows.length > 0;
 }
 
 export async function getTechnicalWorkQueue(): Promise<TechnicalWorkItem[]> {

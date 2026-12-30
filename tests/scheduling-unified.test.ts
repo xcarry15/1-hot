@@ -69,6 +69,7 @@ import { maybeEnqueueCrawl, maybeEnqueueTechnicalRetry } from '@/lib/scheduler';
 
 const sourceFindMany = vi.mocked(db.source.findMany);
 const jobFindFirst = vi.mocked(db.job.findFirst);
+const queryRaw = vi.mocked(db.$queryRaw);
 
 function makeSource(over: Partial<{
   id: string; name: string; enabled: boolean; status: string;
@@ -91,6 +92,7 @@ beforeEach(() => {
   mockRunJob.mockResolvedValue({ queued: true, jobId: 'j-test' });
   mockHasDueTechnicalRecovery.mockResolvedValue(false);
   jobFindFirst.mockResolvedValue(null);
+  queryRaw.mockResolvedValue([]);
   Object.keys(mockSettingStore).forEach(k => delete mockSettingStore[k]);
   // 调度器默认免打扰时段跨越午夜；测试固定关闭，避免在 22:00–08:00 执行时误拦截。
   mockSettingStore['crawl_quiet_start'] = '00:00';
@@ -172,18 +174,14 @@ describe('Scheduler — production maybeEnqueueCrawl', () => {
     mockSettingStore['auto_crawl_enabled'] = 'true';
     mockSettingStore['crawl_interval_min'] = '120';
     mockSettingStore['scheduler_last_crawl_at'] = '0';
-    jobFindFirst.mockResolvedValueOnce({
+    queryRaw.mockResolvedValueOnce([{
       createdAt: new Date(Date.now() - 60 * 1000),
-    } as Awaited<ReturnType<typeof db.job.findFirst>>);
+    }] as never);
 
     await maybeEnqueueCrawl({ ...mockSettingStore });
 
     expect(mockRunJob).not.toHaveBeenCalled();
-    expect(jobFindFirst).toHaveBeenCalledWith({
-      where: { type: 'full', idempotencyKey: { startsWith: 'crawl:' } },
-      orderBy: { createdAt: 'desc' },
-      select: { createdAt: true },
-    });
+    expect(String(queryRaw.mock.calls.at(-1)?.[0])).toContain("idempotencyKey LIKE 'crawl:%'");
   });
 
   it('损坏的间隔配置回退为 120 分钟，不会每分钟重复入队', async () => {

@@ -14,7 +14,7 @@ import { AUTOMATIC_ARTICLE_SOURCE_FILTER } from '@/lib/pipeline/eligibility';
  *     · 退避 where：OR[ nextAiRetryAt=null, nextAiRetryAt <= now ]
  *     · Promise.allSettled 把 rejected 计入 errors
  */
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { db } from '@/lib/db';
 import { aiProcessSelect, processWithAI, toAiProcessArticle } from '@/lib/ai';
 import { SKIP_CODES } from '@/lib/article-skip-reason';
@@ -78,7 +78,52 @@ export async function analyzeAllPending(signal?: AbortSignal, jobId?: string, fo
     ...pendingWhereBase,
     ...(forceRetry ? {} : retryWindow),
   };
-  const total = await db.article.count({ where: pendingWhere });
+  const buildPendingIdQuery = (withRetryWindow: boolean) => {
+    const nowMs = Date.now();
+    return Prisma.sql`
+      SELECT articles.id
+      FROM articles INDEXED BY articles_clusterStatus_nextClusterRetryAt_createdAt_idx
+      WHERE articles.clusterStatus = 'pending'
+        AND articles.aiStatus IN ('pending', 'failed')
+        AND articles.fetchStatus = 'fetched'
+        AND articles.eventId IS NULL
+        AND EXISTS (
+          SELECT 1 FROM sources s
+          WHERE s.id = articles.sourceId AND s.deletedAt IS NULL AND s.id IS NOT NULL
+        )
+        AND (articles.technicalIgnoredAt IS NULL OR (
+          articles.technicalIgnoredStages <> '' AND articles.technicalIgnoredStages NOT LIKE '%|ai|%'
+        ))
+        ${withRetryWindow
+          ? Prisma.sql`AND (articles.nextAiRetryAt IS NULL OR articles.nextAiRetryAt <= ${nowMs})`
+          : Prisma.empty}
+      ORDER BY articles.createdAt ASC
+      LIMIT ${MAX_BATCH_SIZE}
+    `;
+  };
+  const countPending = async (withRetryWindow: boolean): Promise<number> => {
+    const nowMs = Date.now();
+    const [row] = await db.$queryRaw<Array<{ count: bigint | number }>>`
+      SELECT COUNT(*) AS count
+      FROM articles INDEXED BY articles_clusterStatus_nextClusterRetryAt_createdAt_idx
+      WHERE articles.clusterStatus = 'pending'
+        AND articles.aiStatus IN ('pending', 'failed')
+        AND articles.fetchStatus = 'fetched'
+        AND articles.eventId IS NULL
+        AND EXISTS (
+          SELECT 1 FROM sources s
+          WHERE s.id = articles.sourceId AND s.deletedAt IS NULL AND s.id IS NOT NULL
+        )
+        AND (articles.technicalIgnoredAt IS NULL OR (
+          articles.technicalIgnoredStages <> '' AND articles.technicalIgnoredStages NOT LIKE '%|ai|%'
+        ))
+        ${withRetryWindow
+          ? Prisma.sql`AND (articles.nextAiRetryAt IS NULL OR articles.nextAiRetryAt <= ${nowMs})`
+          : Prisma.empty}
+    `;
+    return Number(row?.count ?? 0);
+  };
+  const total = await countPending(!forceRetry);
   if (jobId) await startJobStage(jobId, { stage: 'ai', total });
 
   let processed = 0;
@@ -105,22 +150,23 @@ export async function analyzeAllPending(signal?: AbortSignal, jobId?: string, fo
 
   let providerPause: { retryable: boolean; errorKind?: string; message?: string; retryAfterMs?: number } | null = null;
   const attemptedArticleIds = new Set<string>();
-  const getPendingRowsWhere = (): Prisma.ArticleWhereInput => ({
-    ...pendingWhereBase,
-    // forceRetry 只跳过本 Job 第一次查询的退避；当前 Job 已尝试过的文章
-    // 必须等待 nextAiRetryAt，避免超时文章在同一 Job 内连续重试。
-    ...(forceRetry && attemptedArticleIds.size === 0 ? {} : retryWindow),
-  });
   let providerUnavailable = false;
   while (!providerPause) {
     await assertWorkerCanWrite(signal);
+    const pendingIds = await db.$queryRaw<Array<{ id: string }>>`
+      ${buildPendingIdQuery(forceRetry && attemptedArticleIds.size === 0 ? false : true)}
+    `;
+    if (pendingIds.length === 0) break;
+    const ids = pendingIds.map((row) => row.id);
     const pendingRows = await db.article.findMany({
-      where: getPendingRowsWhere(),
+      where: { id: { in: ids } },
       select: aiProcessSelect,
-      orderBy: { createdAt: 'asc' },
-      take: MAX_BATCH_SIZE,
     });
-    const pending = pendingRows.map(toAiProcessArticle);
+    const rowsById = new Map(pendingRows.map((row) => [row.id, row]));
+    const pending = ids
+      .map((id) => rowsById.get(id))
+      .filter((row): row is (typeof pendingRows)[number] => Boolean(row))
+      .map(toAiProcessArticle);
     if (pending.length === 0) break;
     for (let i = 0; i < pending.length; i += concurrency) {
       await assertWorkerCanWrite(signal);

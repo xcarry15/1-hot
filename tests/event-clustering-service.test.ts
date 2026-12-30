@@ -22,6 +22,7 @@ describe('缺少单一事件身份的转载归并', () => {
     vi.mocked(db.$transaction).mockImplementation((async (operation: (client: typeof db) => Promise<unknown>) => operation(db)) as never);
     vi.mocked(db.article.findUnique).mockResolvedValue(article() as never);
     vi.mocked(db.article.findMany).mockResolvedValue([] as never);
+    vi.mocked(db.$queryRaw).mockResolvedValue([] as never);
     vi.mocked(db.event.findUnique).mockResolvedValue({ firstSeenAt: now, lastSeenAt: now } as never);
     vi.mocked(db.event.create).mockResolvedValue({ id: 'independent' } as never);
     vi.mocked(db.event.findMany).mockResolvedValue([{
@@ -60,37 +61,109 @@ describe('缺少单一事件身份的转载归并', () => {
     await expect(clusterArticle('new')).resolves.toEqual({ eventId: 'existing', action: 'attach' });
   });
 
-  it('规范化标题从分页候选召回旧非代表文章，也阻止近期重复推送', async () => {
+  it('规范化标题从时间窗候选召回旧非代表文章，也阻止近期重复推送', async () => {
     const old = article({ id: 'old-match', title: '手作奶茶杀疯了，等一杯4小时，品牌却加速狂飙？', cleanContent: '不同正文', eventKey: '' });
-    vi.mocked(db.article.findMany).mockResolvedValue([{ id: old.id, title: old.title }] as never);
-    vi.mocked(db.event.findMany).mockImplementation((async (args: { select: { articles: { where: { id?: unknown } } } }) => {
-      if (args.select.articles.where.id) return [{ id: 'old-event', representativeArticleId: 'other', clusterReviewStatus: 'confirmed', representativeArticle: null, articles: [old] }] as never;
+    vi.mocked(db.$queryRaw).mockImplementation((async (strings: TemplateStringsArray) => {
+      const sql = strings.join('?');
+      if (sql.includes('WITH RECURSIVE')) return [{ id: 'old-event' }];
+      if (sql.includes('INDEXED BY articles_publishedAt_createdAt_id_idx')) {
+        if (sql.includes('articles.publishedAt IS NULL')) return [];
+        return [{ id: old.id, title: old.title, publishedAt: now, createdAt: now }];
+      }
+      return [];
+    }) as never);
+    vi.mocked(db.event.findMany).mockImplementation((async (args: {
+      where?: { id?: { in?: string[] }; pushedAt?: unknown; OR?: unknown };
+      select?: { articles?: { where?: { id?: unknown } } };
+    }) => {
+      if (args.select?.articles?.where?.id) return [{ id: 'old-event', representativeArticleId: 'other', clusterReviewStatus: 'confirmed', representativeArticle: null, articles: [old] }] as never;
+      if (args.select?.articles) return [] as never;
+      if (args.where?.id?.in?.includes('old-event')) return [{ id: 'old-event', mergedIntoId: null }] as never;
       return [] as never;
     }) as never);
     await expect(clusterArticle('new')).resolves.toEqual({ eventId: 'old-event', action: 'attach' });
     await expect(findRecentPushedEventDuplicate('new', 'new-event')).resolves.toMatchObject({ eventId: 'old-event', evidence: { exactTitle: true } });
-    expect(db.article.findMany).toHaveBeenCalledWith(expect.objectContaining({
-      where: expect.objectContaining({ event: { is: expect.objectContaining({
-        OR: expect.arrayContaining([
-          expect.objectContaining({ deliveries: expect.objectContaining({ some: expect.objectContaining({ status: 'succeeded' }) }) }),
-          expect.objectContaining({ mergedEvents: expect.any(Object) }),
-        ]),
-      }) } }),
-    }));
+    const titleQueries = vi.mocked(db.$queryRaw).mock.calls.filter((call) =>
+      (Array.isArray(call[0]) ? call[0].join('?') : String((call[0] as { sql?: string }).sql ?? '')).includes('INDEXED BY articles_publishedAt_createdAt_id_idx'),
+    );
+    expect(titleQueries.length).toBeGreaterThanOrEqual(2);
+    const eventQueries = vi.mocked(db.event.findMany).mock.calls;
+    expect(eventQueries.some(([args]) => (
+      args?.where?.status === 'active'
+      && Array.isArray(args?.where?.OR)
+      && args.where.OR.some((entry: unknown) => { const item = entry as { deliveries?: unknown; mergedEvents?: unknown } | null; return Boolean(item?.deliveries || item?.mergedEvents); })
+    ))).toBe(true);
   });
-
-  it('分页超过500篇时仍能召回第二页的标题转载', async () => {
-    const old = article({ id: 'z-match', title: '手作奶茶杀疯了，等一杯4小时，品牌却加速狂飙？' });
-    vi.mocked(db.article.findMany)
-      .mockResolvedValueOnce(Array.from({ length: 500 }, (_, i) => ({ id: `a${i}`, title: '无关' })) as never)
-      .mockResolvedValueOnce([{ id: old.id, title: old.title }] as never);
+  it('窗口内超过 500 篇候选按时间稳定键集分页并还原原匹配次序', async () => {
+    const old = article({ id: 'z-match', title: '手作奶茶杀疯了！等一杯4小时，品牌却加速狂飙？' });
+    const sameCreatedAt = new Date('2026-10-08T07:00:00Z');
+    const firstPage = Array.from({ length: 500 }, (_, i) => ({
+      id: `p-${String(i).padStart(3, '0')}`,
+      title: '无关',
+      createdAt: sameCreatedAt,
+    }));
+    vi.mocked(db.$queryRaw)
+      .mockResolvedValueOnce(firstPage as never)
+      .mockResolvedValueOnce([] as never)
+      .mockResolvedValueOnce([{
+        id: old.id, title: old.title, publishedAt: new Date('2026-10-08T08:00:00Z'), createdAt: sameCreatedAt,
+      }] as never);
     vi.mocked(db.event.findMany).mockImplementation((async (args: { select: { articles: { where: { id?: unknown } } } }) => (
       args.select.articles.where.id
         ? [{ id: 'old-event', representativeArticleId: null, clusterReviewStatus: 'confirmed', representativeArticle: null, articles: [old] }]
         : []
     )) as never);
     await expect(clusterArticle('new')).resolves.toEqual({ eventId: 'old-event', action: 'attach' });
-    expect(db.article.findMany).toHaveBeenCalledTimes(2);
+    expect(db.$queryRaw).toHaveBeenCalledTimes(3);
+    const firstRaw = vi.mocked(db.$queryRaw).mock.calls[0][0];
+    const nullFirstSql = Array.isArray(firstRaw) ? firstRaw.join('?') : String((firstRaw as { sql?: string }).sql ?? '');
+    expect(nullFirstSql).toContain('INDEXED BY articles_publishedAt_createdAt_id_idx');
+    expect(nullFirstSql).toContain('articles.publishedAt IS NULL');
+    expect(nullFirstSql).toContain('ORDER BY articles.createdAt ASC, articles.id ASC');
+    expect(nullFirstSql).toContain('LIMIT 500');
+    const nullSecondCall = vi.mocked(db.$queryRaw).mock.calls[1];
+    const nullCursor = nullSecondCall.slice(1)
+      .find((value: unknown) => Boolean(value && typeof value === 'object' && 'sql' in value)) as { sql: string; values: unknown[] };
+    expect(nullCursor.sql).toContain('articles.createdAt >');
+    expect(nullCursor.sql).toContain('articles.id >');
+    expect(nullCursor.values).toContain(sameCreatedAt.getTime());
+    expect(nullCursor.values).toContain('p-499');
+    const thirdRaw = vi.mocked(db.$queryRaw).mock.calls[2][0];
+    const nonNullSql = Array.isArray(thirdRaw) ? thirdRaw.join('?') : String((thirdRaw as { sql?: string }).sql ?? '');
+    expect(nonNullSql).toContain('articles.publishedAt IS NOT NULL');
+    expect(nonNullSql).toContain('ORDER BY articles.publishedAt ASC, articles.createdAt ASC, articles.id ASC');
+  });
+  it('非空相同发布时间页边界按键集继续并保留 id 次序', async () => {
+    const old = article({ id: 'z-match', title: '手作奶茶杀疯了！等一杯4小时，品牌却加速狂飙？' });
+    const publishedAt = new Date('2026-10-08T08:00:00Z');
+    const createdAt = new Date('2026-10-08T07:00:00Z');
+    const firstPage = Array.from({ length: 500 }, (_, i) => ({
+      id: `q-${String(i).padStart(3, '0')}`, title: '无关', publishedAt, createdAt,
+    }));
+    vi.mocked(db.$queryRaw)
+      .mockResolvedValueOnce([] as never)
+      .mockResolvedValueOnce(firstPage as never)
+      .mockResolvedValueOnce([{ id: old.id, title: old.title, publishedAt, createdAt }] as never);
+    vi.mocked(db.event.findMany).mockImplementation((async (args: { select: { articles: { where: { id?: unknown } } } }) => (
+      args.select.articles.where.id
+        ? [{ id: 'old-event', representativeArticleId: null, clusterReviewStatus: 'confirmed', representativeArticle: null, articles: [old] }]
+        : []
+    )) as never);
+    await expect(clusterArticle('new')).resolves.toEqual({ eventId: 'old-event', action: 'attach' });
+    expect(db.$queryRaw).toHaveBeenCalledTimes(3);
+    const secondCall = vi.mocked(db.$queryRaw).mock.calls[2];
+    const cursorFragment = secondCall.slice(1)
+      .find((value: unknown) => Boolean(value && typeof value === 'object' && 'sql' in value)) as { sql: string; values: unknown[] };
+    expect(cursorFragment.sql).toContain('articles.publishedAt >');
+    expect(cursorFragment.sql).toContain('articles.publishedAt =');
+    expect(cursorFragment.values).toContain(publishedAt.getTime());
+    expect(cursorFragment.values).toContain(createdAt.getTime());
+    expect(cursorFragment.values).toContain('q-499');
+  });
+  it('近期推送候选查询失败向上抛出，不吞异常漏掉防重', async () => {
+    vi.mocked(db.$queryRaw).mockRejectedValueOnce(new Error('database is locked'));
+    await expect(findRecentPushedEventDuplicate('new', 'new-event')).rejects.toThrow('database is locked');
+    expect(db.$queryRaw).toHaveBeenCalledTimes(1);
   });
 
   it('精确命中的旧非代表成员超过最新12篇窗口时仍参与归并', async () => {
@@ -112,6 +185,9 @@ describe('缺少单一事件身份的转载归并', () => {
     expect(db.eventClusterAudit.create).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({ evidence: expect.stringContaining('old-matched') }),
     }));
+    vi.mocked(db.$queryRaw).mockImplementation((async (strings: TemplateStringsArray) => (
+      strings.join('?').includes('WITH RECURSIVE') ? [{ id: 'existing' }] : []
+    )) as never);
     await expect(findRecentPushedEventDuplicate('new', 'another-event')).resolves.toMatchObject({
       eventId: 'existing', evidence: { matchedMemberArticleId: 'old-matched', fingerprintMatch: true },
     });

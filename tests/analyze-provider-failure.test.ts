@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   articleFindMany: vi.fn(),
   articleCount: vi.fn(),
+  queryRaw: vi.fn(),
   articleUpdateMany: vi.fn(),
   processWithAI: vi.fn(),
   toAiProcessArticle: vi.fn((article: unknown) => article),
@@ -25,6 +26,7 @@ vi.mock('@/lib/db', () => ({
       count: mocks.articleCount,
       updateMany: mocks.articleUpdateMany,
     },
+    $queryRaw: mocks.queryRaw,
   },
 }));
 vi.mock('@/lib/ai', () => ({
@@ -51,10 +53,28 @@ import { analyzeAllPending } from '@/lib/pipeline/analyze';
 import { JobLeaseLostError, runWithJobLease } from '@/lib/job-context';
 
 describe('analyzeAllPending Provider 全局异常', () => {
+  function mockAnalyzeQueue(articles: Array<{ id: string; title: string }>, total = articles.length) {
+    let consumed = false;
+    mocks.queryRaw.mockImplementation((async (strings: TemplateStringsArray) => {
+      const sql = strings.join('?');
+      if (sql.includes('COUNT(*)')) return [{ count: BigInt(total) }];
+      if (consumed) return [];
+      consumed = true;
+      return articles.map((article) => ({ id: article.id }));
+    }) as never);
+    mocks.articleFindMany.mockImplementation((async (args: { where?: { id?: { in?: string[] } } }) => (
+      articles.filter((article) => args?.where?.id?.in?.includes(article.id))
+    )) as never);
+  }
+
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.getSetting.mockResolvedValue('1');
     mocks.articleCount.mockResolvedValue(0);
+    mocks.queryRaw.mockImplementation((async (strings: TemplateStringsArray) => (
+      strings.join('?').includes('COUNT(*)') ? [{ count: 0n }] : []
+    )) as never);
+    mocks.articleFindMany.mockResolvedValue([] as never);
     mocks.articleUpdateMany.mockResolvedValueOnce({ count: 2 });
     mocks.startJobStage.mockResolvedValue(undefined);
     mocks.advanceJobProgress.mockResolvedValue(undefined);
@@ -62,7 +82,7 @@ describe('analyzeAllPending Provider 全局异常', () => {
 
   it.each(['timeout', 'provider-pause'] as const)('执行权交接后的 %s 不写失败、队列退避或进度', async (kind) => {
     let current = true;
-    mocks.articleFindMany.mockResolvedValueOnce([{ id: 'article-1', title: '合成文章' }]);
+    mockAnalyzeQueue([{ id: 'article-1', title: '合成文章' }]);
     mocks.processWithAI.mockImplementationOnce(async () => {
       current = false;
       if (kind === 'timeout') throw new Error('AI分析超时');
@@ -74,7 +94,7 @@ describe('analyzeAllPending Provider 全局异常', () => {
   });
 
   it('同批有租约丢失错误时直接传播，不记为文章技术错误', async () => {
-    mocks.articleFindMany.mockResolvedValueOnce([{ id: 'article-1', title: '合成文章' }]);
+    mockAnalyzeQueue([{ id: 'article-1', title: '合成文章' }]);
     mocks.processWithAI.mockRejectedValueOnce(new JobLeaseLostError());
     await expect(analyzeAllPending(undefined, 'j1')).rejects.toBeInstanceOf(JobLeaseLostError);
     expect(mocks.articleUpdateMany).not.toHaveBeenCalled();
@@ -83,7 +103,7 @@ describe('analyzeAllPending Provider 全局异常', () => {
 
   it('同批先有超时、后有租约丢失时，不提前写入超时失败', async () => {
     mocks.getSetting.mockResolvedValue('2');
-    mocks.articleFindMany.mockResolvedValueOnce([{ id: 'timeout', title: '合成超时' }, { id: 'lost', title: '合成交接' }]);
+    mockAnalyzeQueue([{ id: 'timeout', title: '合成超时' }, { id: 'lost', title: '合成交接' }]);
     mocks.processWithAI.mockRejectedValueOnce(new Error('AI分析超时')).mockRejectedValueOnce(new JobLeaseLostError());
     await expect(analyzeAllPending(undefined, 'j1')).rejects.toBeInstanceOf(JobLeaseLostError);
     expect(mocks.articleUpdateMany).not.toHaveBeenCalled();
@@ -91,13 +111,13 @@ describe('analyzeAllPending Provider 全局异常', () => {
   });
 
   it('自动 AI 待办排除软删除来源，但不排除仅禁用来源', async () => {
-    mocks.articleFindMany.mockResolvedValueOnce([]);
     await analyzeAllPending();
-    const query = mocks.articleFindMany.mock.calls[0][0];
-    expect(query.where.source).toEqual({ is: { deletedAt: null } });
-    expect(mocks.articleCount).toHaveBeenCalledWith(expect.objectContaining({
-      where: expect.objectContaining({ source: { is: { deletedAt: null } } }),
-    }));
+    const countSql = mocks.queryRaw.mock.calls[0][0].join('?');
+    expect(countSql).toContain('EXISTS (');
+    expect(countSql).toContain('sources s');
+    expect(countSql).toContain('s.deletedAt IS NULL');
+    expect(countSql).toContain("articles.clusterStatus = 'pending'");
+    expect(countSql).toContain("articles.aiStatus IN ('pending', 'failed')");
   });
 
   it('限流时暂停剩余文章，不批量标失败或消耗重试次数', async () => {
@@ -107,7 +127,7 @@ describe('analyzeAllPending Provider 全局异常', () => {
       { id: 'article-3', title: '文章 3' },
     ];
     mocks.articleCount.mockResolvedValueOnce(3);
-    mocks.articleFindMany.mockResolvedValueOnce(articles);
+    mockAnalyzeQueue(articles);
     mocks.processWithAI.mockResolvedValueOnce({
       status: 'deferred',
       errorKind: 'rate_limit',
@@ -148,9 +168,7 @@ describe('analyzeAllPending Provider 全局异常', () => {
       { id: 'article-2', title: '文章 2' },
     ];
     mocks.articleCount.mockResolvedValueOnce(2);
-    mocks.articleFindMany
-      .mockResolvedValueOnce(articles)
-      .mockResolvedValueOnce([]);
+    mockAnalyzeQueue(articles);
     mocks.processWithAI.mockRejectedValueOnce(new Error('AI分析超时 "文章 1"'));
     mocks.processWithAI.mockResolvedValueOnce({ status: 'done' });
 
@@ -172,7 +190,7 @@ describe('analyzeAllPending Provider 全局异常', () => {
       { id: 'article-3', title: '文章 3' },
     ];
     mocks.articleCount.mockResolvedValueOnce(3);
-    mocks.articleFindMany.mockResolvedValueOnce(articles);
+    mockAnalyzeQueue(articles);
     mocks.processWithAI.mockResolvedValueOnce({
       status: 'deferred',
       errorKind: 'configuration',
@@ -200,7 +218,7 @@ describe('analyzeAllPending Provider 全局异常', () => {
 
   it('未知运行时异常交给 Job 有限重试，不在 pending 队列内无限空转', async () => {
     mocks.articleCount.mockResolvedValueOnce(1);
-    mocks.articleFindMany.mockResolvedValueOnce([{ id: 'article-1', title: '异常文章' }]);
+    mockAnalyzeQueue([{ id: 'article-1', title: '异常文章' }]);
     mocks.processWithAI.mockRejectedValueOnce(new Error('database write failed'));
 
     await expect(analyzeAllPending()).rejects.toThrow('database write failed');
@@ -209,12 +227,10 @@ describe('analyzeAllPending Provider 全局异常', () => {
 
   it('单篇请求错误只标记当前文章失败，后续文章继续分析', async () => {
     mocks.articleCount.mockResolvedValueOnce(2);
-    mocks.articleFindMany
-      .mockResolvedValueOnce([
-        { id: 'bad-article', title: '异常文章' },
-        { id: 'good-article', title: '正常文章' },
-      ])
-      .mockResolvedValueOnce([]);
+    mockAnalyzeQueue([
+      { id: 'bad-article', title: '异常文章' },
+      { id: 'good-article', title: '正常文章' },
+    ]);
     mocks.processWithAI
       .mockResolvedValueOnce({ status: 'failed', errorKind: 'content', globalError: false })
       .mockResolvedValueOnce({ status: 'done' });

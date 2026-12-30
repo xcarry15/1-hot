@@ -255,6 +255,8 @@ npm test                    # 默认测试，不含 migration 冒烟
 npm run test:critical       # 核心业务测试
 npm run test:migrations     # 空 SQLite migration 测试
 npm run test:all            # 默认测试 + migration 测试
+npm run measure:history-scaling  # 隔离临时库 1x/100x 历史规模回归测量
+npm run measure:history-footprint  # 隔离临时库旧/新 schema 页数与固定新增 WAL 对比
 npm run verify              # lint + typecheck + 全测试 + build
 ```
 
@@ -269,7 +271,7 @@ npm run db:optimize
 npm run db:cleanup-logs
 ```
 
-`prisma/migrations/` 的有序目录是数据库结构事实源。生产只使用 `db:migrate:deploy`；项目不维护旧 migration 历史的兼容桥。
+`prisma/migrations/` 的有序目录是数据库结构事实源。生产只使用 `db:migrate:deploy`；项目不维护旧 migration 历史的兼容桥。历史规模优化（待处理/聚类/技术恢复/推送检查的活跃窗口部分索引、推送代表资格触发器与回归测量）见 [`docs/history-scaling-2026-12-30.md`](docs/history-scaling-2026-12-30.md)。
 
 ## 部署
 

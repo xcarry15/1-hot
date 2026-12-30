@@ -17,7 +17,7 @@ const mocks = vi.hoisted(() => ({
   jobFindUnique: vi.fn(),
   jobFindFirst: vi.fn(),
   eventFindFirst: vi.fn(),
-  pushableWhere: vi.fn(),
+  hasDuePushableEvent: vi.fn(),
   readPushSettings: vi.fn(),
 }));
 
@@ -63,7 +63,7 @@ vi.mock('@/lib/db', () => ({
 }));
 
 vi.mock('@/lib/push/policy', () => ({
-  pushableWhere: mocks.pushableWhere,
+  hasDuePushableEvent: mocks.hasDuePushableEvent,
   readPushSettings: mocks.readPushSettings,
 }));
 
@@ -108,7 +108,7 @@ describe('scheduler maintenance', () => {
     mocks.jobFindUnique.mockResolvedValue(null);
     mocks.jobFindFirst.mockResolvedValue(null);
     mocks.eventFindFirst.mockResolvedValue(null);
-    mocks.pushableWhere.mockReturnValue({ pushedAt: null });
+    mocks.hasDuePushableEvent.mockResolvedValue(false);
     mocks.readPushSettings.mockResolvedValue({ pushMode: 'batch', minScore: 75, minRelevance: 70 });
     mocks.getSetting.mockImplementation(async (key: string) => {
       if (key === 'scheduler_last_push_date') return '';
@@ -120,7 +120,7 @@ describe('scheduler maintenance', () => {
   it('无有效目标时批量和实时均不创建空任务', async () => {
     vi.setSystemTime(new Date('2026-08-05T02:00:00.000Z'));
     mocks.targets.mockResolvedValue([{ enabled: false, url: 'https://example.com' }, { enabled: true, url: ' ' }]);
-    mocks.eventFindFirst.mockResolvedValue({ id: 'due' });
+    mocks.hasDuePushableEvent.mockResolvedValue(true);
     const { maybeEnqueueBatchPush, maybeEnqueueRealtimePush } = await import('@/lib/scheduler');
     await maybeEnqueueBatchPush({ push_mode: 'batch', push_time: '08:30' });
     mocks.readPushSettings.mockResolvedValue({ pushMode: 'realtime' });
@@ -178,7 +178,7 @@ describe('scheduler maintenance', () => {
     expect(values.scheduler_last_push_date).toBe('2026-08-05');
     expect(values.scheduler_push_job).toBe('');
 
-    mocks.eventFindFirst.mockResolvedValue({ id: 'retry-event' });
+    mocks.hasDuePushableEvent.mockResolvedValue(true);
     mocks.runJob.mockResolvedValue({ queued: true, jobId: 'job-2' });
     await maybeEnqueueBatchPush({ push_mode: 'batch', push_time: '08:30' });
     expect(mocks.runJob).toHaveBeenLastCalledWith('push', expect.objectContaining({
@@ -229,7 +229,7 @@ describe('scheduler maintenance', () => {
   it('realtime 推送在免打扰期间被跳过后，会在时段结束补发', async () => {
     vi.setSystemTime(new Date('2026-08-05T00:00:00.000Z')); // Asia/Shanghai 08:00
     mocks.readPushSettings.mockResolvedValue({ pushMode: 'realtime', minScore: 75, minRelevance: 70 });
-    mocks.eventFindFirst.mockResolvedValue({ id: 'deferred-event' });
+    mocks.hasDuePushableEvent.mockResolvedValue(true);
     mocks.runJob.mockResolvedValue({ queued: true, jobId: 'realtime-retry' });
     const { maybeEnqueueRealtimePush } = await import('@/lib/scheduler');
 

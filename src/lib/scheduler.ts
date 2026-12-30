@@ -16,7 +16,7 @@ import { runJob, resetOrphanedJobs, resumeQueuedJob } from './execution';
 import { getWebhookConfigs, getSetting, setSetting, readAllSettings, SETTING_KEYS } from './settings';
 import { parsePushMode } from '@/contracts/push';
 import { db } from './db';
-import { pushableWhere, readPushSettings } from './push/policy';
+import { hasDuePushableEvent, readPushSettings } from './push/policy';
 import { cleanupExpiredSendingDeliveries } from './push/delivery';
 import { hasDueTechnicalRecovery } from './technical-work-queue-service';
 import { hasDirtyEvents } from './event/event-consistency-service';
@@ -150,11 +150,7 @@ async function hasPushTarget(): Promise<boolean> {
 }
 
 async function hasDuePushEvent(settings: Awaited<ReturnType<typeof readPushSettings>>, retryOnly = false): Promise<boolean> {
-  const event = await db.event.findFirst({
-    where: pushableWhere(settings, retryOnly),
-    select: { id: true },
-  });
-  return Boolean(event);
+  return hasDuePushableEvent(settings, retryOnly);
 }
 
 async function hasDueBatchEvent(): Promise<boolean> {
@@ -252,11 +248,13 @@ async function maybeEnqueueCrawl(settings: Record<string, string>): Promise<void
   const intervalMs = intervalMinutes * 60 * 1000;
   const [lastCrawlAtStr, latestScheduledJob] = await Promise.all([
     getSetting(LAST_CRAWL_AT_KEY),
-    db.job.findFirst({
-      where: { type: 'full', idempotencyKey: { startsWith: 'crawl:' } },
-      orderBy: { createdAt: 'desc' },
-      select: { createdAt: true },
-    }),
+    // 只取自动抓取 Job；字面前缀让 SQLite 命中仅包含 crawl:% 的
+    // jobs_crawl_createdAt_idx，避免每次调度扫描全部历史 Job 并排序。
+    db.$queryRaw<Array<{ createdAt: Date }>>`
+      SELECT createdAt FROM jobs
+      WHERE type = 'full' AND idempotencyKey LIKE 'crawl:%'
+      ORDER BY createdAt DESC LIMIT 1
+    `.then((rows) => rows[0] ?? null),
   ]);
   const parsedLastCrawlAt = lastCrawlAtStr ? Number.parseInt(lastCrawlAtStr, 10) : 0;
   const lastCrawlAt = Math.max(

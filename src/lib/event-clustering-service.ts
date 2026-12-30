@@ -67,24 +67,91 @@ async function loadCandidateRows(
   const end = new Date(center + EVENT_CLUSTER_FOLLOW_UP_DAYS * 86_400_000);
   const normalized = normalizeDuplicateTitle(article.title);
   const matchedIds: string[] = [];
-  let cursor: string | undefined;
+  const toDate = (value: Date | number | string): Date => new Date(value instanceof Date ? value.getTime() : value);
   if (normalized) {
-    do {
-      const page = await db.article.findMany({
-        where: {
-          id: { not: article.id }, aiStatus: 'done', clusterStatus: { in: ['clustered', 'needs_review'] },
-          event: { is: baseWhere },
-          OR: [{ publishedAt: { gte: start, lte: end } }, { publishedAt: null, createdAt: { gte: start, lte: end } }],
-        },
-        select: { id: true, title: true }, orderBy: { id: 'asc' }, take: 500,
-        ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
-      });
-      for (const row of page) {
+    // 时间窗标题扫描拆成两个互斥的有界 range，避免 SQLite 对 OR + ORDER BY
+    // 选择 SCAN USING INDEX；NULL publishedAt 排序在前，先分页 null 组再分页非空组，
+    // 两组都使用 (publishedAt, createdAt, id) 索引的 SEARCH + 明确 keyset 边界。
+    // 最终 Event 资格仍由下方带完整 baseWhere 的 Event 查询裁定，不扩大或截断结果。
+    let nullCursor: { createdAt: Date; id: string } | null = null;
+    while (true) {
+      const cursorSql = nullCursor
+        ? Prisma.sql`AND (
+            articles.createdAt > ${nullCursor.createdAt.getTime()}
+            OR (articles.createdAt = ${nullCursor.createdAt.getTime()} AND articles.id > ${nullCursor.id})
+          )`
+        : Prisma.empty;
+      const rawPage: Array<{ id: string; title: string; createdAt: Date | number | string }> = await db.$queryRaw`
+        SELECT articles.id, articles.title, articles.createdAt
+        FROM articles INDEXED BY articles_publishedAt_createdAt_id_idx
+        WHERE articles.id <> ${article.id}
+          AND articles.aiStatus = 'done'
+          AND articles.clusterStatus IN ('clustered', 'needs_review')
+          AND articles.eventId IS NOT NULL
+          AND articles.publishedAt IS NULL
+          AND articles.createdAt >= ${start.getTime()}
+          AND articles.createdAt <= ${end.getTime()}
+          ${cursorSql}
+        ORDER BY articles.createdAt ASC, articles.id ASC
+        LIMIT 500
+      `;
+      for (const row of rawPage) {
         const other = normalizeDuplicateTitle(row.title);
-        if (other && (other === normalized || (normalized.length >= 8 && other.length >= 8 && titleEditSimilarity(normalized, other) >= 0.8))) matchedIds.push(row.id);
+        if (other && (other === normalized || (normalized.length >= 8 && other.length >= 8 && titleEditSimilarity(normalized, other) >= 0.8))) {
+          matchedIds.push(row.id);
+        }
       }
-      cursor = page.length === 500 ? page[page.length - 1].id : undefined;
-    } while (cursor);
+      if (rawPage.length < 500) break;
+      const last = rawPage[rawPage.length - 1];
+      nullCursor = { createdAt: toDate(last.createdAt), id: last.id };
+    }
+
+    let timeCursor: { publishedAt: Date; createdAt: Date; id: string } | null = null;
+    while (true) {
+      const cursorSql = timeCursor
+        ? Prisma.sql`AND (
+            articles.publishedAt > ${timeCursor.publishedAt.getTime()}
+            OR (
+              articles.publishedAt = ${timeCursor.publishedAt.getTime()}
+              AND (
+                articles.createdAt > ${timeCursor.createdAt.getTime()}
+                OR (articles.createdAt = ${timeCursor.createdAt.getTime()} AND articles.id > ${timeCursor.id})
+              )
+            )
+          )`
+        : Prisma.empty;
+      const rawPage: Array<{
+        id: string; title: string; publishedAt: Date | number | string; createdAt: Date | number | string;
+      }> = await db.$queryRaw`
+        SELECT articles.id, articles.title, articles.publishedAt, articles.createdAt
+        FROM articles INDEXED BY articles_publishedAt_createdAt_id_idx
+        WHERE articles.id <> ${article.id}
+          AND articles.aiStatus = 'done'
+          AND articles.clusterStatus IN ('clustered', 'needs_review')
+          AND articles.eventId IS NOT NULL
+          AND articles.publishedAt IS NOT NULL
+          AND articles.publishedAt >= ${start.getTime()}
+          AND articles.publishedAt <= ${end.getTime()}
+          ${cursorSql}
+        ORDER BY articles.publishedAt ASC, articles.createdAt ASC, articles.id ASC
+        LIMIT 500
+      `;
+      for (const row of rawPage) {
+        const other = normalizeDuplicateTitle(row.title);
+        if (other && (other === normalized || (normalized.length >= 8 && other.length >= 8 && titleEditSimilarity(normalized, other) >= 0.8))) {
+          matchedIds.push(row.id);
+        }
+      }
+      if (rawPage.length < 500) break;
+      const last = rawPage[rawPage.length - 1];
+      timeCursor = {
+        publishedAt: toDate(last.publishedAt),
+        createdAt: toDate(last.createdAt),
+        id: last.id,
+      };
+    }
+    // 旧实现按 id ASC 分页并收集匹配；这里按二进制 id 排序还原原匹配次序与结果。
+    matchedIds.sort((left, right) => Buffer.compare(Buffer.from(left), Buffer.from(right)));
   }
   const matches: Prisma.ArticleWhereInput[] = [
     ...(article.contentHash ? [{ contentHash: article.contentHash }] : []),
@@ -119,6 +186,37 @@ async function loadCandidateRows(
   return uniqueCandidateRows(...groups);
 }
 
+export async function resolveRecentPushedEventIds(
+  cutoff: Date,
+  excludeEventId: string,
+): Promise<string[]> {
+  // 单语句递归 CTE 与 recentPushLineageWhere(cutoff, depth=3) 等价：
+  // seed 为自身 pushedAt 近期或近期成功投递，再沿 mergedIntoId 向上展开最多 3 层祖先。
+  // 不吞数据库异常：查询失败必须上抛，让外层任务失败并重试，避免跳过防重检查。
+  // INDEXED BY 固定近期范围索引，避免无 ANALYZE 或统计失真时扫描全部历史。
+  const cutoffMs = cutoff.getTime();
+  const rows = await db.$queryRaw<Array<{ id: string }>>`
+    WITH RECURSIVE
+      seeds(id) AS (
+        SELECT e.id FROM events e INDEXED BY events_pushedAt_nextPushRetryAt_idx
+        WHERE e.pushedAt IS NOT NULL AND e.pushedAt >= ${cutoffMs}
+        UNION
+        SELECT d.eventId FROM push_deliveries d INDEXED BY push_deliveries_succeeded_sentAt_idx
+        WHERE d.status = 'succeeded' AND d.sentAt IS NOT NULL AND d.sentAt >= ${cutoffMs}
+      ),
+      lineage(id, depth) AS (
+        SELECT id, 0 FROM seeds
+        UNION
+        SELECT e.mergedIntoId, l.depth + 1
+        FROM lineage l
+        JOIN events e ON e.id = l.id
+        WHERE l.depth < 3 AND e.mergedIntoId IS NOT NULL
+      )
+    SELECT DISTINCT id FROM lineage
+    WHERE id IS NOT NULL AND id <> ${excludeEventId}
+  `;
+  return rows.map((row) => row.id);
+}
 export async function findRecentPushedEventDuplicate(articleId: string, eventId: string): Promise<{
   eventId: string;
   evidence: PairEvidence;
@@ -141,8 +239,10 @@ export async function findRecentPushedEventDuplicate(articleId: string, eventId:
   });
   if (!article || !article.createdAt) return null;
   const cutoff = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000);
+  const recentCandidateIds = await resolveRecentPushedEventIds(cutoff, eventId);
+  if (recentCandidateIds.length === 0) return null;
   const baseWhere = {
-    id: { not: eventId },
+    id: { not: eventId, in: recentCandidateIds },
     status: 'active',
     // 覆盖 active Event 自身及合并血缘（有界 3 层）；只认明确离开窗口内的成功投递/历史 pushedAt。
     ...recentPushLineageWhere(cutoff),

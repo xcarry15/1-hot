@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   jobUpdate: vi.fn(),
   jobUpdateMany: vi.fn(),
   jobDeleteMany: vi.fn(),
+  queryRaw: vi.fn(),
   sourceFindUnique: vi.fn(),
   markJobCompleted: vi.fn(),
   markJobFailed: vi.fn(),
@@ -25,6 +26,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@/lib/db', () => ({
   db: {
+    $queryRaw: mocks.queryRaw,
     job: {
       create: mocks.jobCreate,
       findFirst: mocks.jobFindFirst,
@@ -86,6 +88,7 @@ describe.sequential('global job execution invariant', () => {
     vi.resetAllMocks();
     mocks.jobFindFirst.mockReset().mockResolvedValue(null);
     mocks.jobFindMany.mockReset().mockResolvedValue([]);
+    mocks.queryRaw.mockReset().mockResolvedValue([]);
     mocks.jobFindUnique.mockReset().mockImplementation(async ({ where }) => {
       const claim = mocks.jobUpdateMany.mock.calls.findLast(([input]) => (
         input.where.id === where.id && input.data.status === 'running' && input.data.leaseOwner
@@ -260,7 +263,7 @@ describe.sequential('global job execution invariant', () => {
   });
 
   it('requeues an expired running job while attempts remain', async () => {
-    mocks.jobFindMany.mockResolvedValueOnce([
+    mocks.queryRaw.mockResolvedValueOnce([
       { id: 'orphan-1', status: 'running', attempt: 1, maxAttempts: 3 },
     ]);
 

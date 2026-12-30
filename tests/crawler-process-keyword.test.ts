@@ -20,6 +20,8 @@ const mocks = vi.hoisted(() => ({
   articleUpdateMany: vi.fn(),
   articleDelete: vi.fn(),
   articleFindUnique: vi.fn(),
+  executeRaw: vi.fn(),
+  queryRaw: vi.fn(),
   // db.discardedItem
   discardedItemUpsert: vi.fn(),
   // db.source
@@ -54,6 +56,8 @@ vi.mock('@/lib/db', () => ({
       delete: mocks.articleDelete,
       findUnique: mocks.articleFindUnique,
     },
+    $executeRaw: mocks.executeRaw,
+    $queryRaw: mocks.queryRaw,
     discardedItem: {
       upsert: mocks.discardedItemUpsert,
     },
@@ -116,6 +120,10 @@ beforeEach(() => {
   // 默认 article.update / updateMany / delete 返 {}
   mocks.articleUpdate.mockResolvedValue({});
   mocks.articleUpdateMany.mockResolvedValue({ count: 0 });
+  mocks.executeRaw.mockResolvedValue(0);
+  mocks.queryRaw.mockImplementation(async (strings: TemplateStringsArray) => (
+    strings.join('?').includes('COUNT(*)') ? [{ count: 0n }] : []
+  ));
   mocks.articleCount.mockResolvedValue(0);
   mocks.articleDelete.mockResolvedValue({});
   // 默认 discardedItem.upsert 返 {}
@@ -341,7 +349,7 @@ describe('processAllPending 边界条件', () => {
 });
 
 describe('repairPublishedDates 分页边界', () => {
-  it('按固定窗口扫描近期开稿，不会一次读取整周 rawContent', async () => {
+  it('按固定窗口轻量扫描，只为待修复文章读取 rawContent', async () => {
     const createdAt = new Date('2026-07-29T12:00:00.000Z');
     const firstPage = Array.from({ length: 20 }, (_, index) => ({
       id: `normal-${index}`,
@@ -357,22 +365,29 @@ describe('repairPublishedDates 分页边界', () => {
       publishedAt: new Date('2026-07-28T00:00:00.000Z'),
       createdAt: new Date('2026-07-28T12:00:00.000Z'),
     };
-    mocks.articleFindMany
+    mocks.queryRaw
       .mockResolvedValueOnce(firstPage)
-      .mockResolvedValueOnce([repairable]);
+      .mockResolvedValueOnce([repairable])
+      .mockResolvedValueOnce([{ id: 'needs-repair', rawContent: repairable.rawContent }]);
 
     await repairPublishedDates();
 
-    expect(mocks.articleFindMany).toHaveBeenCalledTimes(2);
-    expect(mocks.articleFindMany.mock.calls.every(([query]) => query.take === 20)).toBe(true);
-    expect(mocks.articleFindMany.mock.calls[1][0].where.AND).toEqual([
-      {
-        OR: [
-          { createdAt: { lt: createdAt } },
-          { createdAt, id: { lt: 'normal-19' } },
-        ],
-      },
-    ]);
+    expect(mocks.queryRaw).toHaveBeenCalledTimes(3);
+    const firstSql = mocks.queryRaw.mock.calls[0][0].join('?');
+    expect(firstSql).toContain('INDEXED BY articles_fetchStatus_createdAt_id_idx');
+    expect(firstSql).toContain('LIMIT');
+    expect(firstSql).toContain('SELECT articles.id, articles.title, articles.publishedAt, articles.createdAt, articles.eventId');
+    expect(firstSql).not.toContain('SELECT articles.id, articles.title, articles.rawContent');
+    const cursorFragment = mocks.queryRaw.mock.calls[1].slice(1)
+      .find((value: unknown) => Boolean(value && typeof value === 'object' && 'sql' in value)) as { sql: string; values: unknown[] };
+    expect(cursorFragment.sql).toContain('articles.createdAt <');
+    expect(cursorFragment.sql).toContain('articles.id <');
+    expect(cursorFragment.values).toContain(createdAt.getTime());
+    expect(cursorFragment.values).toContain('normal-19');
+    const rawContentSql = mocks.queryRaw.mock.calls[2][0].join('?');
+    expect(rawContentSql).toContain('SELECT articles.id, articles.rawContent');
+    const rawArgs = mocks.queryRaw.mock.calls[2].slice(1) as Array<{ values?: unknown[] }>;
+    expect(rawArgs.flatMap((arg) => arg.values ?? [])).toContain('needs-repair');
     expect(mocks.articleUpdate).toHaveBeenCalledWith({
       where: { id: 'needs-repair' },
       data: { publishedAt: new Date('2026-07-28T08:15:00.000Z') },
