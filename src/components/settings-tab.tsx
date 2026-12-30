@@ -143,6 +143,7 @@ export default function SettingsTab({ active = true }: { active?: boolean }) {
   const [, setBaselineVersion] = useState(0)
   const jobBusy = useJobWriteGuard(active)
   const [saving, setSaving] = useState(false)
+  const [savedSiteValueEnabled, setSavedSiteValueEnabled] = useState(false)
   const [activeTab, setActiveTab] = useState('dashboard')
   const [dashboardView, setDashboardView] = useState<'content' | 'analytics'>('content')
   const [opsView, setOpsView] = useState<'cleanup' | 'backup'>('cleanup')
@@ -225,6 +226,9 @@ export default function SettingsTab({ active = true }: { active?: boolean }) {
         if (data[k] !== undefined) newSettings[k] = String(data[k])
       }
       setSettings(prev => ({ ...prev, ...newSettings }))
+      setSavedSiteValueEnabled(
+        String(data[SETTING_KEYS.SITE_VALUE_AUTO_PUSH_ENABLED] ?? 'false') === 'true',
+      )
 
       // 2. provider 专属配置
       const baseConfigs: ProviderConfigs = {} as ProviderConfigs
@@ -420,6 +424,7 @@ export default function SettingsTab({ active = true }: { active?: boolean }) {
         settingsBaselineRef.current = persistedFingerprint
         settingsBaselineStateRef.current = persistedBaselineSettings
         providerBaselineRef.current = persistedBaselineProviders
+        setSavedSiteValueEnabled(persistedBaselineSettings.site_value_auto_push_enabled === 'true')
         const details = [
           result.rebuildQueued
             ? result.rebuildJobQueued
@@ -569,7 +574,11 @@ export default function SettingsTab({ active = true }: { active?: boolean }) {
         </TabsContent>
 
         <TabsContent value="site-value" className="m-0 min-h-0 flex-1 overflow-auto px-3 pb-3 pt-3">
-          <SiteValueTab settings={settings} setSettings={setSettings} />
+          <SiteValueTab
+            settings={settings}
+            setSettings={setSettings}
+            savedAutoPushEnabled={savedSiteValueEnabled}
+          />
         </TabsContent>
 
         <TabsContent value="proxy" className="m-0 min-h-0 flex-1 overflow-auto px-3 pb-3 pt-3">

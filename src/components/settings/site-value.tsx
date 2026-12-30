@@ -1,14 +1,13 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { AlertTriangle, BarChart3, ExternalLink, RefreshCw, Target } from 'lucide-react'
-import { Badge } from '@/components/ui/badge'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { ChevronDown, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent } from '@/components/ui/card'
 import { Switch } from '@/components/ui/switch'
 import type { SiteValueBacktestResult, SiteValueCandidate, SiteValueCandidateResult } from '@/contracts/site-selection'
 import {
   SITE_VALUE_ACTION_LABELS,
+  SITE_VALUE_CHANNEL_LABELS,
   SITE_VALUE_ENTITY_LABELS,
   SITE_VALUE_OBSERVATION_LABELS,
   SITE_VALUE_RISK_LABELS,
@@ -21,17 +20,18 @@ import type { Settings } from './types'
 interface Props {
   settings: Settings
   setSettings: React.Dispatch<React.SetStateAction<Settings>>
+  savedAutoPushEnabled: boolean
 }
 
 const EXCLUSION_REASON_LABELS: Record<string, string> = {
-  ineligible_or_source: '安全门禁/来源不可用',
+  ineligible_or_source: '不符合公开条件或来源不可用',
   ad: '广告/软文',
-  relevance_below_threshold: '相关度未达配置门槛',
+  relevance_below_threshold: '相关度未达标',
   online_only: '纯线上/无线下实体',
   negated_action: '动作被否定/取消',
   action_conflict: '动作或阶段冲突',
   rumor: '传闻/未证实',
-  low_confidence: 'AI 置信度偏低/缺失',
+  low_confidence: 'AI 置信度偏低或缺失',
   city_conflict: '多城市/城市冲突',
   missing_action: '无开关店/拓展动作',
   no_store_action: '无开关店/拓展动作',
@@ -41,311 +41,775 @@ const EXCLUSION_REASON_LABELS: Record<string, string> = {
   financial_risk: '财务/经营风险',
   reputation_risk: '舆情/口碑风险',
   closure_only: '仅关店线索',
-  entity_unknown: '实体属性未知',
+  entity_unknown: '实体属性不确定',
   score_below_threshold: '选址分不足',
   other: '其他',
 }
 
-const CASE_TAG_LABELS: Record<string, string> = {
-  manual_force: '人工强推',
-  site: '宽松规则推荐',
-  strict_auto: '严格自动规则',
-  base_miss: '旧门槛未过',
-  simple_drop_miss: '简单降分未过',
-  site_increment_over_base: '较旧门槛新增',
-  manual_recovered_by_site: '补回旧门槛遗漏',
-  base_only: '仅旧门槛',
-  same_band_public: '同档公开',
-  site_not_recommended: '选址未推荐',
-  manual_observation: '人工观察',
+const EVIDENCE_FIELD_LABELS: Record<string, string> = {
+  brand: '品牌',
+  city: '城市',
+  project: '商业项目',
+  action: '动作',
+  channel: '渠道',
+  risk: '风险',
+  entity: '实体',
 }
+
+const CASE_TAG_LABELS: Record<string, string> = {
+  manual_force: '人工推送',
+  site: '人工推荐命中',
+  strict_auto: '自动补推命中',
+  base: '原规则命中',
+  base_miss: '未达原规则',
+  simple_drop_miss: '未达降低5分',
+  site_increment_over_base: '较原规则新增',
+  manual_recovered_by_site: '补回原规则漏掉的人工推送',
+  base_only: '仅原规则',
+  same_band_public: '降低5分区间',
+  site_not_recommended: '人工推荐未命中',
+  manual_observation: '人工观察',
+  manual_review: '人工观察线索',
+}
+
+type CandidateGroup = 'recommend' | 'observe'
+
+const ROW_GRID = 'grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2 px-3 py-2.5 sm:grid-cols-[minmax(0,1fr)_56px_78px_84px_48px] sm:gap-x-3 sm:px-4 sm:py-2'
+const HEADER_GRID = 'hidden border-t border-border bg-muted/20 px-3 py-1 text-xs text-muted-foreground sm:grid sm:grid-cols-[minmax(0,1fr)_56px_78px_84px_48px] sm:gap-x-3 sm:px-4'
 
 function errorText(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback
 }
 
-export default function SiteValuePanel({ settings, setSettings }: Props) {
+function labelList(keys: string[], labels: Record<string, string>): string {
+  return keys.map((key) => labels[key] ?? key).join('、')
+}
+
+function compactDate(value: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
+  return match ? `${match[2]}-${match[3]}` : value
+}
+
+function compactDateRange(start: string, end: string): string {
+  if (start.length >= 4 && end.length >= 4 && start.slice(0, 4) === end.slice(0, 4)) {
+    return `${compactDate(start)}～${compactDate(end)}`
+  }
+  return `${start}～${end}`
+}
+
+function candidateStatus(candidate: SiteValueCandidate): string {
+  if (candidate.autoEligible) return '可自动补推'
+  if (candidate.legacyPushEligible) return '已达原门槛'
+  return '待人工审核'
+}
+
+function truncationHint(result: SiteValueCandidateResult): string {
+  const hints: string[] = []
+  if (result.scanTruncated) hints.push(`仅检查最近 ${result.scanLimit} 条`)
+  if (result.displayTruncated) hints.push(`显示 ${result.items.length}/${result.eligibleCandidates} 条`)
+  return hints.join('，')
+}
+
+export default function SiteValuePanel({ settings, setSettings, savedAutoPushEnabled }: Props) {
   const [days, setDays] = useState<7 | 30>(30)
   const [backtest, setBacktest] = useState<SiteValueBacktestResult | null>(null)
-  const [backtestLoading, setBacktestLoading] = useState(false)
+  const [backtestLoading, setBacktestLoading] = useState(true)
   const [backtestError, setBacktestError] = useState<string | null>(null)
-  const [candidateResult, setCandidates] = useState<SiteValueCandidateResult | null>(null)
-  const [candidatesLoading, setCandidatesLoading] = useState(false)
+  const [candidateState, setCandidateState] = useState<{
+    result: SiteValueCandidateResult
+    savedEnabled: boolean
+  } | null>(null)
+  const [candidatesLoading, setCandidatesLoading] = useState(true)
   const [candidatesError, setCandidatesError] = useState<string | null>(null)
-  const enabled = settings.site_value_auto_push_enabled === 'true'
+  const [backtestDetailsOpen, setBacktestDetailsOpen] = useState(false)
+  const [expandedCandidateId, setExpandedCandidateId] = useState<string | null>(null)
+  const [group, setGroup] = useState<CandidateGroup>('recommend')
+  const requestSeqRef = useRef(0)
+  const abortRef = useRef<AbortController | null>(null)
+  const draftEnabled = settings.site_value_auto_push_enabled === 'true'
+  const pendingSave = draftEnabled !== savedAutoPushEnabled
+  const busy = backtestLoading || candidatesLoading
 
-  const loadBacktest = useCallback(async (signal?: AbortSignal) => {
+  const runLoad = useCallback(async (targetDays: 7 | 30, requestSavedEnabled: boolean) => {
+    abortRef.current?.abort()
+    const controller = new AbortController()
+    abortRef.current = controller
+    const seq = ++requestSeqRef.current
+    const isCurrent = () => seq === requestSeqRef.current && !controller.signal.aborted
+
     setBacktestLoading(true)
-    setBacktestError(null)
-    try {
-      setBacktest(await fetchSiteValueBacktest(days, signal))
-    } catch (error) {
-      if (isRequestAborted(error)) return
-      setBacktestError(errorText(error, '回测加载失败'))
-    } finally {
-      if (!signal?.aborted) setBacktestLoading(false)
-    }
-  }, [days])
-
-  const loadCandidates = useCallback(async (signal?: AbortSignal) => {
     setCandidatesLoading(true)
+    setBacktestError(null)
     setCandidatesError(null)
-    try {
-      setCandidates(await fetchSiteValueCandidates({ days, limit: 50 }, signal))
-    } catch (error) {
-      if (isRequestAborted(error)) return
-      setCandidatesError(errorText(error, '候选加载失败'))
-    } finally {
-      if (!signal?.aborted) setCandidatesLoading(false)
-    }
-  }, [days])
+    // 已生效开关变更后旧资格立即失效，避免加载失败时继续展示可自动补推。
+    setCandidateState((current) => (
+      current && current.savedEnabled !== requestSavedEnabled ? null : current
+    ))
+
+    const backtestTask = fetchSiteValueBacktest(targetDays, controller.signal)
+      .then((result) => {
+        if (isCurrent()) setBacktest(result)
+      })
+      .catch((error: unknown) => {
+        if (isCurrent() && !isRequestAborted(error)) {
+          setBacktestError(errorText(error, '回测加载失败'))
+        }
+      })
+      .finally(() => {
+        if (isCurrent()) setBacktestLoading(false)
+      })
+    const candidatesTask = fetchSiteValueCandidates({ days: targetDays, limit: 50 }, controller.signal)
+      .then((result) => {
+        if (isCurrent()) setCandidateState({ result, savedEnabled: requestSavedEnabled })
+      })
+      .catch((error: unknown) => {
+        if (isCurrent() && !isRequestAborted(error)) {
+          setCandidatesError(errorText(error, '候选加载失败'))
+        }
+      })
+      .finally(() => {
+        if (isCurrent()) setCandidatesLoading(false)
+      })
+    await Promise.all([backtestTask, candidatesTask])
+  }, [])
 
   useEffect(() => {
-    const controller = new AbortController()
-    void loadBacktest(controller.signal)
-    return () => controller.abort()
-  }, [loadBacktest])
+    void runLoad(days, savedAutoPushEnabled)
+  }, [days, savedAutoPushEnabled, runLoad])
+
+  useEffect(() => () => {
+    abortRef.current?.abort()
+  }, [])
+
+  const matchedBacktest = backtest && backtest.windowDays === days ? backtest : null
+  const matchedCandidates = candidateState
+    && candidateState.result.windowDays === days
+    && candidateState.savedEnabled === savedAutoPushEnabled
+    ? candidateState.result
+    : null
+  const candidatesMatch = Boolean(matchedCandidates)
+  const recommended = useMemo(
+    () => (matchedCandidates ? matchedCandidates.items.filter((item) => item.siteRecommend) : []),
+    [matchedCandidates],
+  )
+  const observed = useMemo(
+    () => (matchedCandidates
+      ? matchedCandidates.items.filter((item) => !item.siteRecommend && item.manualReview)
+      : []),
+    [matchedCandidates],
+  )
 
   useEffect(() => {
-    const controller = new AbortController()
-    void loadCandidates(controller.signal)
-    return () => controller.abort()
-  }, [loadCandidates])
+    if (!candidatesMatch) return
+    if (group === 'recommend' && recommended.length === 0 && observed.length > 0) setGroup('observe')
+    if (group === 'observe' && observed.length === 0 && recommended.length > 0) setGroup('recommend')
+  }, [candidatesMatch, group, observed.length, recommended.length])
 
   const toggleEnabled = (checked: boolean) => {
     if (checked && !window.confirm(
-      '启用后，仅对保存后新建且公开的未来事件按选址价值规则参与自动推送候选；现有历史事件不会补推，仍需通过聚类审核、非广告、来源与技术忽略等安全门禁。确认启用？',
+      '确认开启自动补推？仅对保存后新建并公开的资讯生效，不补推历史。',
     )) return
     setSettings((current) => ({ ...current, site_value_auto_push_enabled: checked ? 'true' : 'false' }))
   }
 
   return (
-    <div className="space-y-4 pb-4">
-      <Card className="py-0">
-        <CardContent className="space-y-3 p-4">
-          <div className="flex flex-wrap items-center gap-2 border-b border-border pb-3">
-            <Target className="h-4 w-4 text-muted-foreground" />
-            <span className="text-sm font-semibold">选址价值策略</span>
-            <Badge variant={enabled ? 'default' : 'secondary'}>{enabled ? '已启用自动选取' : '影子评估（不影响自动推送）'}</Badge>
+    <div className="pb-4">
+      <div className="rounded-[10px] border border-border bg-card">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5 sm:px-4">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+            <h2 className="text-sm font-semibold">自动补推</h2>
             <Switch
-              checked={enabled}
+              checked={draftEnabled}
               onCheckedChange={toggleEnabled}
-              aria-label={enabled ? '关闭选址价值自动选取' : '启用选址价值自动选取'}
-              className="ml-auto origin-right scale-90"
+              aria-label={draftEnabled ? '关闭选址价值自动选取' : '启用选址价值自动选取'}
             />
+            <span className={`text-xs font-medium ${pendingSave ? 'text-amber-800' : 'text-foreground'}`}>
+              {pendingSave
+                ? `待保存：${draftEnabled ? '开启' : '关闭'}（当前已${savedAutoPushEnabled ? '开启' : '关闭'}）`
+                : `已${draftEnabled ? '开启' : '关闭'}`}
+            </span>
+            <span className="text-xs text-muted-foreground">仅补推开启后新建并公开的资讯</span>
           </div>
-          <p className="text-xs leading-5 text-muted-foreground">
-            默认影子评估：新分析文章会保存可解释评估供详情查看、历史回测与人工补推候选；只有在此显式启用并保存后，后续新建且公开的推荐事件才可进入自动推送候选。通用评分、人工校准、聚类审核、非广告、来源与技术忽略等安全门禁保持有效；关闭后恢复原推送策略，不补推历史。
-          </p>
-          {enabled && (
-            <div className="flex items-center gap-2 rounded border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-              <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-              保存后生效：只影响之后新建且公开的事件；未保存的开关不会影响线上推送。
-            </div>
-          )}
-        </CardContent>
-      </Card>
-
-      <Card className="py-0">
-        <CardContent className="space-y-3 p-4">
-          <div className="flex flex-wrap items-center gap-2 border-b border-border pb-3">
-            <BarChart3 className="h-4 w-4 text-muted-foreground" />
-            <span className="text-sm font-semibold">历史回测与案例对照</span>
-            <div className="ml-auto flex items-center gap-1.5">
+          <div className="ml-auto flex items-center gap-2">
+            <div
+              role="group"
+              aria-label="回测与候选时间范围"
+              className="inline-flex items-center rounded-md border border-border bg-muted/40 p-0.5"
+            >
               {([7, 30] as const).map((value) => (
-                <Button
+                <button
                   key={value}
                   type="button"
-                  size="sm"
-                  variant={days === value ? 'default' : 'outline'}
-                  className="h-7 px-2.5 text-xs"
-                  onClick={() => setDays(value)}
+                  aria-pressed={days === value}
+                  onClick={() => {
+                    setBacktestError(null)
+                    setCandidatesError(null)
+                    setDays(value)
+                  }}
+                  className={`h-7 rounded px-2.5 text-xs transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring ${
+                    days === value
+                      ? 'bg-card font-semibold text-foreground shadow-[0_1px_2px_rgba(16,24,40,0.06)]'
+                      : 'text-muted-foreground hover:text-foreground'
+                  }`}
                 >
                   近 {value} 天
-                </Button>
+                </button>
               ))}
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                className="h-7 gap-1 px-2.5 text-xs"
-                disabled={backtestLoading}
-                onClick={() => { void loadBacktest(); void loadCandidates() }}
-              >
-                <RefreshCw className={`h-3 w-3 ${backtestLoading ? 'animate-spin' : ''}`} />刷新
-              </Button>
             </div>
-          </div>
-          {backtestError && <p className="rounded border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{backtestError}</p>}
-          {backtestLoading && !backtest ? (
-            <p className="py-6 text-center text-xs text-muted-foreground">正在读取近期公开事件并计算…</p>
-          ) : backtest ? (
-            <>
-              <p className="text-[11px] text-muted-foreground">
-                窗口 {backtest.windowStart}～{backtest.windowEnd} · 按 Event 去重 · 当前启用目标 {backtest.targetCount} 个 · 缺失 AI 快照回退 {backtest.snapshotFallbackRows} 条
-              </p>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                <Metric label="公开 Event" value={backtest.publicEvents} />
-                <Metric label={`旧门槛(${backtest.baseMinScore}/${backtest.baseMinRelevance})`} value={backtest.baseCandidates} />
-                <Metric label={`简单降分(${backtest.simpleDropMinScore}/${backtest.simpleDropMinRelevance})`} value={backtest.simpleDropCandidates} />
-                <Metric label="严格自动规则候选" value={backtest.strictCandidates} note={`宽松人工规则 ${backtest.siteCandidates}`} />
-                <Metric label="严格规则新增" value={backtest.strictIncrementOverBase} />
-                <Metric label="旧门槛+严格并集" value={backtest.strictUnionCandidates} note={`基准内重合 ${backtest.strictBaseOverlap}`} />
-                <Metric label="严格公开人工补回" value={backtest.strictManualRecoveredBySite} note={`严格并集仍遗漏 ${backtest.strictManualMissedByUnion}`} />
-                <Metric label="宽松人工规则候选" value={backtest.siteCandidates} note={`人工观察 ${backtest.manualReviewCandidates}`} />
-                <Metric label="旧门槛+宽松并集" value={backtest.unionCandidates} note={`基准内重合 ${backtest.overlapBaseAndSite}`} />
-                <Metric label="宽松较旧门槛新增" value={backtest.siteIncrementOverBase} />
-                <Metric label="宽松并集较简单降分新增" value={backtest.unionIncrementOverSimple} note={`选址较简单降分 ${backtest.siteIncrementOverSimple}`} />
-                <Metric label="人工强推（总体）" value={backtest.manualForceEvents} note={`公开样本交集 ${backtest.manualForceInPublicEvents}`} />
-                <Metric label="人工重合（公开样本） 旧/简单/宽松/严格" value={`${backtest.baseManualOverlap}/${backtest.simpleManualOverlap}/${backtest.siteManualOverlap}/${backtest.strictManualOverlap}`} note={`分母为公开样本 ${backtest.manualForceInPublicEvents}`} />
-                <Metric label="公开人工补回（旧门槛遗漏）" value={`${backtest.manualRecoveredBySite}/${backtest.strictManualRecoveredBySite}`} note={`宽松遗漏 ${backtest.manualMissedByUnion} · 严格遗漏 ${backtest.strictManualMissedByUnion}`} />
-                <Metric label="同档公开" value={backtest.sameBandPublicEvents} note={`选址推荐 ${backtest.sameBandSiteRecommended}`} />
-                <Metric label="投递增量估算" value={backtest.deliveryDeltaOverBase} note={`新增×${backtest.targetCount}目标；并集 ${backtest.unionDeliveriesEstimate} vs 基准 ${backtest.baseDeliveriesEstimate}`} />
-              </div>
-              {Object.keys(backtest.primaryExclusionReasons).length > 0 && (
-                <div className="rounded border border-border bg-muted/15 px-3 py-2 text-[11px] leading-5 text-muted-foreground">
-                  公开事件排除原因（按主因去重）：{Object.entries(backtest.primaryExclusionReasons).map(([reason, count]) => `${EXCLUSION_REASON_LABELS[reason] ?? reason} ${count}`).join(' · ')}
-                </div>
-              )}
-              {Object.keys(backtest.manualMissReasons).length > 0 && (
-                <div className="rounded border border-border bg-muted/15 px-3 py-2 text-[11px] leading-5 text-muted-foreground">
-                  公开人工强推未被并集覆盖原因：{Object.entries(backtest.manualMissReasons).map(([reason, count]) => `${EXCLUSION_REASON_LABELS[reason] ?? reason} ${count}`).join(' · ')}
-                </div>
-              )}
-              <details className="rounded border border-border bg-muted/15 px-3 py-2 text-[11px] text-muted-foreground">
-                <summary className="cursor-pointer text-xs text-foreground">模拟边界与口径</summary>
-                <ul className="mt-1.5 space-y-1 leading-5">
-                  {backtest.notes.map((note) => <li key={note}>· {note}</li>)}
-                </ul>
-              </details>
-              {backtest.cases.length > 0 && (
-                <div className="space-y-2">
-                  <h3 className="text-xs font-semibold">案例对照（{backtest.cases.length}）</h3>
-                  <div className="max-h-80 space-y-1.5 overflow-y-auto pr-1">
-                    {backtest.cases.map((item) => (
-                      <div key={item.eventId} className="rounded border border-border px-3 py-2 text-xs">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <Badge variant="secondary" className="h-5 px-1.5 text-[10px]">{item.publicDateKey}</Badge>
-                          <Badge variant="outline" className="h-5 px-1.5 text-[10px]">综合 {item.genericScore}/{item.relevance}</Badge>
-                          <Badge variant={item.siteRecommend ? 'default' : 'secondary'} className="h-5 px-1.5 text-[10px]">宽松 {item.siteScore}</Badge>
-                          {item.autoRecommend && <Badge variant="default" className="h-5 px-1.5 text-[10px]">严格自动规则</Badge>}
-                          {item.tags.map((tag) => (
-                            <Badge key={tag} variant="outline" className="h-5 px-1.5 text-[10px]">{CASE_TAG_LABELS[tag] ?? tag}</Badge>
-                          ))}
-                        </div>
-                        <p className="mt-1 font-medium leading-5">{item.title}</p>
-                        <p className="mt-0.5 text-[11px] leading-5 text-muted-foreground">
-                          {item.sourceName} · {SITE_VALUE_ENTITY_LABELS[item.assessment.entityType]} · {SITE_VALUE_ACTION_LABELS[item.assessment.action.type]} / {SITE_VALUE_STAGE_LABELS[item.assessment.action.stage]}
-                          {item.assessment.city.length > 0 ? ` · 城市：${item.assessment.city.join('、')}` : ''}
-                          {item.assessment.manualReview ? ` · 观察：${item.assessment.observationReasons.map((reason) => SITE_VALUE_OBSERVATION_LABELS[reason] ?? reason).join('、')}` : ''}
-                          {item.riskFlags.length > 0 ? ` · 风险：${item.riskFlags.map((flag) => SITE_VALUE_RISK_LABELS[flag] ?? flag).join('、')}` : ''}
-                        </p>
-                        <p className="mt-0.5 break-words text-[11px] leading-5 text-muted-foreground">{item.assessment.rationale.at(-1)}</p>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </>
-          ) : null}
-        </CardContent>
-      </Card>
-
-      <Card className="py-0">
-        <CardContent className="space-y-3 p-4">
-          <div className="flex flex-wrap items-center gap-2 border-b border-border pb-3">
-            <span className="text-sm font-semibold">人工补推候选（宽松人工规则）</span>
-            <span className="text-[11px] text-muted-foreground">仅展示近 {days} 天公开未推送、通过安全门禁且宽松人工规则推荐或人工观察的 Event；已发送、部分成功与目标成功记录会被排除，正常失败重试保留。自动补推另需严格规则与实际自动资格，均需打开详情人工确认后使用原有强制推送</span>
-            <Button type="button" size="sm" variant="outline" className="ml-auto h-7 gap-1 px-2.5 text-xs" disabled={candidatesLoading} onClick={() => void loadCandidates()}>
-              <RefreshCw className={`h-3 w-3 ${candidatesLoading ? 'animate-spin' : ''}`} />刷新候选
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="h-7 gap-1 px-2.5 text-xs"
+              disabled={busy}
+              onClick={() => void runLoad(days, savedAutoPushEnabled)}
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${busy ? 'animate-spin motion-reduce:animate-none' : ''}`} />
+              {busy ? '刷新中' : '刷新'}
             </Button>
           </div>
-          {candidatesError && <p className="rounded border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{candidatesError}</p>}
-          {candidatesLoading && !candidateResult ? (
-            <p className="py-6 text-center text-xs text-muted-foreground">正在计算近期候选…</p>
-          ) : candidateResult ? (
+        </div>
+
+        <div className="border-t border-border px-3 py-2 sm:px-4" aria-busy={backtestLoading}>
+          {backtestError && !matchedBacktest ? (
+            <ErrorLine message={backtestError} onRetry={() => void runLoad(days, savedAutoPushEnabled)} />
+          ) : !matchedBacktest ? (
+            <p className="text-xs text-muted-foreground" role="status">推送模拟加载中…</p>
+          ) : (
             <>
-              <p className="text-[11px] leading-5 text-muted-foreground">
-                窗口 {candidateResult.windowStart}～{candidateResult.windowEnd} · 已扫描最新 {candidateResult.scannedEvents} 条公开未推送 Event
-                {candidateResult.scanTruncated ? `（超过扫描上限 ${candidateResult.scanLimit}，仅覆盖最新 ${candidateResult.scanLimit} 条，其余未检查）` : ''}
-                {' · '}符合条件 {candidateResult.eligibleCandidates} 条 · 当前展示 {candidateResult.items.length} 条
-                {candidateResult.displayTruncated ? `（受展示上限 ${candidateResult.displayLimit} 截断，其余未显示）` : ''}
-              </p>
-              {candidateResult.items.length > 0 ? (
-                <div className="max-h-[32rem] space-y-3 overflow-y-auto pr-1">
-                  {candidateResult.items.filter((candidate) => candidate.siteRecommend).length > 0 && (
-                    <div className="space-y-1.5">
-                      <h3 className="text-xs font-semibold">规则推荐候选（优先真正新增；实际自动资格以卡片标记为准）</h3>
-                      {candidateResult.items.filter((candidate) => candidate.siteRecommend).map((candidate) => (
-                        <CandidateRow key={candidate.eventId} candidate={candidate} />
-                      ))}
-                    </div>
-                  )}
-                  {candidateResult.items.filter((candidate) => !candidate.siteRecommend && candidate.manualReview).length > 0 && (
-                    <div className="space-y-1.5">
-                      <h3 className="text-xs font-semibold">人工观察线索（不计入自动推荐）</h3>
-                      {candidateResult.items.filter((candidate) => !candidate.siteRecommend && candidate.manualReview).map((candidate) => (
-                        <CandidateRow key={candidate.eventId} candidate={candidate} />
-                      ))}
-                    </div>
-                  )}
+              <div className={`flex flex-wrap items-center gap-x-3 gap-y-1 ${backtestLoading ? 'opacity-60' : ''}`}>
+                <span className="text-xs font-medium text-foreground" title="历史模拟，不代表实际发送">
+                  推送模拟 · 截至昨日
+                </span>
+                <span className="text-xs">
+                  原规则 <strong className="font-mono text-sm font-semibold tabular-nums">{matchedBacktest.baseCandidates}</strong>
+                  {' + '}补推 <strong className="font-mono text-sm font-semibold tabular-nums">{matchedBacktest.strictIncrementOverBase}</strong>
+                  {' = '}合计 <strong className="font-mono text-sm font-semibold tabular-nums">{matchedBacktest.strictUnionCandidates}</strong>
+                </span>
+                <button
+                  type="button"
+                  aria-expanded={backtestDetailsOpen}
+                  aria-controls="site-value-backtest-details"
+                  onClick={() => setBacktestDetailsOpen((open) => !open)}
+                  className="ml-auto inline-flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-xs font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
+                >
+                  {backtestDetailsOpen ? '收起明细' : '查看明细'}
+                  <ChevronDown
+                    aria-hidden="true"
+                    className={`h-3.5 w-3.5 transition-transform duration-150 motion-reduce:transition-none ${backtestDetailsOpen ? 'rotate-180' : ''}`}
+                  />
+                </button>
+              </div>
+              {backtestError && (
+                <div className="mt-1.5">
+                  <ErrorLine message={backtestError} onRetry={() => void runLoad(days, savedAutoPushEnabled)} />
                 </div>
-              ) : (
-                <p className="rounded border border-dashed border-border py-6 text-center text-xs text-muted-foreground">当前窗口暂无选址价值推荐或人工观察候选。</p>
+              )}
+              {backtestDetailsOpen && (
+                <BacktestDetails backtest={matchedBacktest} />
               )}
             </>
-          ) : null}
-        </CardContent>
-      </Card>
-    </div>
-  )
-}
+          )}
+        </div>
 
-function Metric({ label, value, note }: { label: string; value: string | number; note?: string }) {
-  return (
-    <div className="rounded border border-border bg-card px-3 py-2">
-      <div className="text-[11px] text-muted-foreground">{label}</div>
-      <div className="mt-0.5 font-mono text-base font-semibold tabular-nums">{value}</div>
-      {note && <div className="mt-0.5 text-[10px] text-muted-foreground">{note}</div>}
-    </div>
-  )
-}
+        <div className="border-t border-border">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 px-3 py-2 sm:px-4">
+            <h2 className="text-sm font-semibold">待审核资讯</h2>
+            <div role="group" aria-label="候选分组" className="inline-flex items-center rounded-md border border-border bg-muted/40 p-0.5">
+              {([
+                { key: 'recommend' as const, label: '推荐', count: recommended.length },
+                { key: 'observe' as const, label: '观察', count: observed.length },
+              ]).map((option) => (
+                <button
+                  key={option.key}
+                  type="button"
+                  aria-pressed={group === option.key}
+                  onClick={() => setGroup(option.key)}
+                  className={`h-7 rounded px-2.5 text-xs transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring ${
+                    group === option.key
+                      ? 'bg-card font-semibold text-foreground shadow-[0_1px_2px_rgba(16,24,40,0.06)]'
+                      : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  {option.label} {option.count}
+                </button>
+              ))}
+            </div>
+            {matchedCandidates && truncationHint(matchedCandidates) && (
+              <span className="break-words text-xs text-muted-foreground">
+                {truncationHint(matchedCandidates)}
+              </span>
+            )}
+            {matchedCandidates && (
+              <span className="ml-auto text-xs text-muted-foreground">
+                {compactDateRange(matchedCandidates.windowStart, matchedCandidates.windowEnd)}（含今天）
+              </span>
+            )}
+          </div>
 
-function CandidateRow({ candidate }: { candidate: SiteValueCandidate }) {
-  const href = useMemo(() => `/admin?articleId=${encodeURIComponent(candidate.articleId)}&panel=cluster`, [candidate.articleId])
-  return (
-    <div className="rounded border border-border px-3 py-2 text-xs">
-      <div className="flex flex-wrap items-center gap-1.5">
-        <Badge className="h-5 px-1.5 text-[10px]">宽松 {candidate.siteScore}</Badge>
-        <Badge variant={candidate.siteRecommend ? 'default' : 'secondary'} className="h-5 px-1.5 text-[10px]">{candidate.siteRecommend ? '宽松人工推荐' : '人工观察'}</Badge>
-        <Badge variant={candidate.autoRecommend ? 'default' : 'outline'} className="h-5 px-1.5 text-[10px]">{candidate.autoRecommend ? '严格自动规则：符合' : '严格自动规则：不符合'}</Badge>
-        <Badge variant={candidate.autoEligible ? 'default' : 'outline'} className="h-5 px-1.5 text-[10px]">{candidate.autoEligible ? '实际自动资格：是' : '实际自动资格：否'}</Badge>
-        {candidate.computedOnly && <Badge variant="outline" className="h-5 px-1.5 text-[10px]">仅本次计算</Badge>}
-        {candidate.siteRecommend && !candidate.legacyPushEligible && <Badge className="h-5 px-1.5 text-[10px]">新增候选</Badge>}
-        {candidate.legacyPushEligible && <Badge variant="secondary" className="h-5 px-1.5 text-[10px]">已达通用门槛</Badge>}
-        <Badge variant="outline" className="h-5 px-1.5 text-[10px]">综合 {candidate.score}/{candidate.relevance}</Badge>
-        <span className="text-[11px] text-muted-foreground">{candidate.publicDateKey}</span>
-        <a href={href} className="ml-auto inline-flex items-center gap-1 font-medium text-blue-700 underline-offset-2 hover:underline">
-          打开详情审核<ExternalLink className="h-3 w-3" />
-        </a>
+          {candidatesError && !matchedCandidates ? (
+            <div className="border-t border-border px-3 py-3 sm:px-4">
+              <ErrorLine message={candidatesError} onRetry={() => void runLoad(days, savedAutoPushEnabled)} />
+            </div>
+          ) : !matchedCandidates ? (
+            <div className="border-t border-border px-3 py-3 sm:px-4" role="status">
+              <p className="text-xs text-muted-foreground">候选加载中…</p>
+            </div>
+          ) : (
+            <>
+              {candidatesError && (
+                <div className="border-t border-border px-3 py-2 sm:px-4">
+                  <ErrorLine message={candidatesError} onRetry={() => void runLoad(days, savedAutoPushEnabled)} />
+                </div>
+              )}
+              {matchedCandidates.items.length === 0 ? (
+                <p className="border-t border-border px-3 py-6 text-center text-xs text-muted-foreground sm:px-4">
+                  这个窗口暂无待审核候选。
+                </p>
+              ) : (
+                <CandidateList
+                  group={group}
+                  recommended={recommended}
+                  observed={observed}
+                  loading={candidatesLoading}
+                  expandedCandidateId={expandedCandidateId}
+                  onToggleCandidate={(eventId) => {
+                    setExpandedCandidateId((current) => (current === eventId ? null : eventId))
+                  }}
+                />
+              )}
+            </>
+          )}
+        </div>
       </div>
-      <p className="mt-1 font-medium leading-5">{candidate.title}</p>
-      <p className="mt-0.5 text-[11px] leading-5 text-muted-foreground">
-        {candidate.sourceName} · {SITE_VALUE_ENTITY_LABELS[candidate.assessment.entityType]} · {SITE_VALUE_ACTION_LABELS[candidate.assessment.action.type]} / {SITE_VALUE_STAGE_LABELS[candidate.assessment.action.stage]}
-        {candidate.assessment.city.length > 0 ? ` · 城市：${candidate.assessment.city.join('、')}` : ''}
-        {candidate.assessment.commercialProjects.length > 0 ? ` · 项目：${candidate.assessment.commercialProjects.join('、')}` : ''}
+    </div>
+  )
+}
+
+function ErrorLine({ message, onRetry }: { message: string; onRetry: () => void }) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-red-700">
+      <span className="break-words">{message}</span>
+      <button
+        type="button"
+        onClick={onRetry}
+        className="inline-flex h-7 items-center rounded-md border border-red-200 px-2 text-xs font-medium text-red-700 transition-colors hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
+      >
+        重试
+      </button>
+    </div>
+  )
+}
+
+function CandidateList({
+  group,
+  recommended,
+  observed,
+  loading,
+  expandedCandidateId,
+  onToggleCandidate,
+}: {
+  group: CandidateGroup
+  recommended: SiteValueCandidate[]
+  observed: SiteValueCandidate[]
+  loading: boolean
+  expandedCandidateId: string | null
+  onToggleCandidate: (eventId: string) => void
+}) {
+  const items = group === 'recommend' ? recommended : observed
+  if (items.length === 0) {
+    return (
+      <p className="border-t border-border px-3 py-5 text-center text-xs text-muted-foreground sm:px-4">
+        {group === 'recommend' ? '推荐组暂无候选。' : '观察组暂无候选。'}
       </p>
-      {candidate.assessment.manualReview && candidate.assessment.observationReasons.length > 0 && (
-        <p className="mt-0.5 text-[11px] text-amber-800">
-          观察：{candidate.assessment.observationReasons.map((reason) => SITE_VALUE_OBSERVATION_LABELS[reason] ?? reason).join('、')}
-        </p>
+    )
+  }
+  return (
+    <>
+      <div className={HEADER_GRID} aria-hidden="true">
+        <span />
+        <span>选址分</span>
+        <span>日期</span>
+        <span>状态</span>
+        <span />
+      </div>
+      <ul className={`border-t border-border sm:border-t-0 ${loading ? 'opacity-60' : ''}`} aria-busy={loading}>
+        {items.map((candidate) => (
+          <CandidateRow
+            key={candidate.eventId}
+            candidate={candidate}
+            expanded={expandedCandidateId === candidate.eventId}
+            onToggle={() => onToggleCandidate(candidate.eventId)}
+          />
+        ))}
+      </ul>
+    </>
+  )
+}
+
+function CandidateRow({
+  candidate,
+  expanded,
+  onToggle,
+}: {
+  candidate: SiteValueCandidate
+  expanded: boolean
+  onToggle: () => void
+}) {
+  const detailId = useId()
+  const href = useMemo(
+    () => `/admin?articleId=${encodeURIComponent(candidate.articleId)}&panel=cluster`,
+    [candidate.articleId],
+  )
+  const assessment = candidate.assessment
+  const status = candidateStatus(candidate)
+  const actionStage = `${SITE_VALUE_ACTION_LABELS[assessment.action.type]} · ${SITE_VALUE_STAGE_LABELS[assessment.action.stage]}`
+  const city = assessment.city.length > 0 ? assessment.city.join('、') : '城市未知'
+  const risks = labelList(assessment.riskFlags, SITE_VALUE_RISK_LABELS)
+
+  return (
+    <li className="border-b border-border last:border-b-0">
+      <div className={ROW_GRID}>
+        <div className="min-w-0">
+          <button
+            type="button"
+            aria-expanded={expanded}
+            aria-controls={detailId}
+            onClick={onToggle}
+            className="flex w-full items-start gap-1.5 text-left focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
+          >
+            <ChevronDown
+              aria-hidden="true"
+              className={`mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform duration-150 motion-reduce:transition-none ${expanded ? 'rotate-180' : ''}`}
+            />
+            <span className="min-w-0 break-words text-sm font-semibold leading-5 text-foreground">
+              {candidate.title}
+            </span>
+          </button>
+          <div className="mt-0.5 break-words pl-5 text-xs leading-5 text-muted-foreground">
+            <span>{city}</span>
+            {' · '}
+            <span>{actionStage}</span>
+            {risks && (
+              <>
+                {' · '}
+                <span className="text-red-700">风险：{risks}</span>
+              </>
+            )}
+          </div>
+        </div>
+
+        <span className="hidden font-mono text-sm font-semibold leading-5 tabular-nums sm:col-start-2 sm:row-start-1 sm:block">
+          {candidate.siteScore}
+        </span>
+        <span className="hidden text-xs leading-5 text-muted-foreground tabular-nums sm:col-start-3 sm:row-start-1 sm:block">
+          {candidate.publicDateKey}
+        </span>
+        <div className="flex shrink-0 flex-col items-end gap-1 sm:contents">
+          <span className={`text-xs leading-5 sm:col-start-4 sm:row-start-1 sm:justify-self-start ${
+            status === '可自动补推' ? 'font-medium text-foreground' : 'text-muted-foreground'
+          }`}>
+            {status}
+          </span>
+          <a
+            href={href}
+            aria-label={`审核：${candidate.title}`}
+            className="inline-flex h-7 shrink-0 items-center justify-center rounded-md border border-border bg-card px-2 text-xs font-medium text-foreground no-underline transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring sm:col-start-5 sm:row-start-1"
+          >
+            审核
+          </a>
+        </div>
+      </div>
+      {expanded && <CandidateDetail id={detailId} candidate={candidate} />}
+    </li>
+  )
+}
+
+function CandidateDetail({ id, candidate }: { id: string; candidate: SiteValueCandidate }) {
+  const assessment = candidate.assessment
+  const observations = labelList(assessment.observationReasons, SITE_VALUE_OBSERVATION_LABELS)
+  const risks = labelList(assessment.riskFlags, SITE_VALUE_RISK_LABELS)
+  const channels = labelList(assessment.onlineChannels, SITE_VALUE_CHANNEL_LABELS)
+  const recommendation = candidate.siteRecommend
+    ? '人工推荐'
+    : candidate.manualReview ? '人工观察' : '未推荐'
+  const components = assessment.components
+  return (
+    <div
+      id={id}
+      className="border-t border-border/70 bg-muted/30 px-3 py-2.5 text-xs leading-5 sm:px-4"
+    >
+      <div className="grid gap-x-5 gap-y-1.5 sm:grid-cols-2">
+        <div className="min-w-0 space-y-0.5">
+          <p className="break-words">
+            <span className="text-muted-foreground">筛查结果 </span>
+            {recommendation}；自动补推规则：{candidate.autoRecommend ? '符合' : '不符合'}
+          </p>
+          <p className="break-words">
+            <span className="text-muted-foreground">实际自动资格 </span>
+            {candidate.autoEligible ? '可自动补推' : '不可自动补推'}
+            {' · '}原推送门槛：{candidate.legacyPushEligible ? '已达' : '未达'}
+          </p>
+          <p className="break-words">
+            <span className="text-muted-foreground">评估方式 </span>
+            {candidate.computedOnly ? '仅本次计算（不具备自动资格）' : '已有评估记录'}
+          </p>
+          <p className="break-words">
+            <span className="text-muted-foreground">发布日期 </span>
+            {candidate.publicDateKey}
+          </p>
+          <p className="break-words">
+            <span className="text-muted-foreground">来源 </span>
+            {candidate.sourceName} · {SITE_VALUE_ENTITY_LABELS[assessment.entityType]} ·{' '}
+            {SITE_VALUE_ACTION_LABELS[assessment.action.type]} / {SITE_VALUE_STAGE_LABELS[assessment.action.stage]}
+          </p>
+          <p className="break-words">
+            <span className="text-muted-foreground">品牌/城市/项目 </span>
+            {assessment.brand.join('、') || '—'} · {assessment.city.join('、') || '—'} ·{' '}
+            {assessment.commercialProjects.join('、') || '—'}
+          </p>
+          {channels && (
+            <p className="break-words">
+              <span className="text-muted-foreground">线上渠道 </span>
+              {channels}
+            </p>
+          )}
+          {assessment.manualReview && observations && (
+            <p className="break-words text-amber-800">
+              <span>观察原因 </span>
+              {observations}
+            </p>
+          )}
+          {risks && (
+            <p className="break-words text-red-700">
+              <span>风险/缺失 </span>
+              {risks}
+            </p>
+          )}
+        </div>
+        <div className="min-w-0 space-y-0.5">
+          <p className="break-words">
+            <span className="text-muted-foreground">评分 </span>
+            选址分 {candidate.siteScore} · 综合分 {candidate.score} · 相关度 {candidate.relevance}
+          </p>
+          <p className="break-words">
+            <span className="text-muted-foreground">分项评分 </span>
+            品牌 {components.brand} · 城市 {components.city} · 项目 {components.project} · 动作 {components.action} · 证据 {components.evidence}
+          </p>
+          {assessment.rationale.length > 0 && (
+            <div>
+              <span className="text-muted-foreground">依据</span>
+              <ul className="mt-0.5 space-y-0.5 text-muted-foreground">
+                {assessment.rationale.map((line, index) => (
+                  <li key={`${index}-${line}`} className="break-words">{line}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {assessment.evidence.length > 0 && (
+            <p className="break-words">
+              <span className="text-muted-foreground">命中证据 </span>
+              {assessment.evidence.map((item) => `${EVIDENCE_FIELD_LABELS[item.field] ?? item.field}：${item.term}`).join('、')}
+            </p>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function BacktestDetails({ backtest }: { backtest: SiteValueBacktestResult }) {
+  const scoreDrop = Math.max(0, backtest.baseMinScore - backtest.simpleDropMinScore)
+  const manualTotal = backtest.manualForceInPublicEvents
+  const strategyRows = [
+    {
+      key: 'base',
+      name: '原规则',
+      candidates: backtest.baseCandidates,
+      extra: 0,
+      combined: backtest.baseCandidates,
+      manualOverlap: backtest.baseManualOverlap,
+    },
+    {
+      key: 'simple',
+      name: `降低${scoreDrop}分`,
+      candidates: backtest.simpleDropCandidates,
+      extra: Math.max(0, backtest.simpleDropCandidates - backtest.baseCandidates),
+      combined: backtest.simpleDropCandidates,
+      manualOverlap: backtest.simpleManualOverlap,
+    },
+    {
+      key: 'strict',
+      name: '自动补推',
+      candidates: backtest.strictCandidates,
+      extra: backtest.strictIncrementOverBase,
+      combined: backtest.strictUnionCandidates,
+      manualOverlap: backtest.strictManualOverlap,
+    },
+    {
+      key: 'site',
+      name: '人工推荐',
+      candidates: backtest.siteCandidates,
+      extra: backtest.siteIncrementOverBase,
+      combined: backtest.unionCandidates,
+      manualOverlap: backtest.siteManualOverlap,
+    },
+  ]
+
+  const exclusionReasons = Object.entries(backtest.primaryExclusionReasons)
+  const manualMissReasons = Object.entries(backtest.manualMissReasons)
+  const hasFallback = backtest.snapshotFallbackRows > 0
+
+  return (
+    <div id="site-value-backtest-details" className="mt-2 space-y-2.5 border-t border-border/70 pt-2">
+      <div className="overflow-hidden rounded-md border border-border">
+        <table className="w-full table-fixed text-left text-xs" aria-label="推送策略对比">
+          <caption className="sr-only">按策略对比候选、新增、合计与覆盖人工推送</caption>
+          <thead className="bg-muted/50 text-muted-foreground">
+            <tr>
+              <th className="w-[20%] px-2 py-1.5 font-medium">策略</th>
+              <th className="w-[15%] px-2 py-1.5 font-medium">候选</th>
+              <th className="w-[18%] px-2 py-1.5 font-medium">新增</th>
+              <th className="w-[15%] px-2 py-1.5 font-medium">合计</th>
+              <th className="px-2 py-1.5 font-medium">覆盖人工推送</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border/60">
+            {strategyRows.map((row) => (
+              <tr key={row.key}>
+                <th scope="row" className="break-words px-2 py-1.5 text-left font-medium">{row.name}</th>
+                <td className="px-2 py-1.5 font-mono tabular-nums">{row.candidates}</td>
+                <td className="px-2 py-1.5 font-mono tabular-nums">
+                  {row.extra > 0 ? `+${row.extra}` : '0'}
+                </td>
+                <td className="px-2 py-1.5 font-mono font-semibold tabular-nums">{row.combined}</td>
+                <td className="break-words px-2 py-1.5 font-mono tabular-nums">
+                  {row.manualOverlap}/{manualTotal}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="break-words text-xs leading-5 text-muted-foreground">
+        合计 = 该策略与原规则合并去重后的候选数；新增 = 超出原规则的部分；覆盖人工推送 = 命中的人工推送 / 公开样本中的人工推送数。
+      </p>
+
+      <div className="grid gap-x-5 gap-y-1.5 text-xs leading-5 sm:grid-cols-2">
+        <div className="min-w-0">
+          <h3 className="font-medium">统计范围</h3>
+          <ul className="mt-0.5 space-y-0.5 text-muted-foreground">
+            <li className="break-words">统计区间：{backtest.windowStart}～{backtest.windowEnd}（近 {backtest.windowDays} 天，截至昨日）</li>
+            <li className="break-words">公开资讯：{backtest.publicEvents} 条</li>
+            <li className="break-words">当前启用的推送目标：{backtest.targetCount} 个</li>
+            <li className="break-words">原规则门槛：综合分 {backtest.baseMinScore} / 相关度 {backtest.baseMinRelevance}</li>
+            <li className="break-words">降低{scoreDrop}分参考门槛：综合分 {backtest.simpleDropMinScore} / 相关度 {backtest.simpleDropMinRelevance}</li>
+            <li className="break-words">人工推送：{backtest.manualForceEvents} 条（公开样本 {backtest.manualForceInPublicEvents} 条）</li>
+            {hasFallback && (
+              <li className="break-words">历史记录缺少评估、按当前内容补算：{backtest.snapshotFallbackRows} 条</li>
+            )}
+            <li className="break-words">人工观察线索：{backtest.manualReviewCandidates} 条</li>
+          </ul>
+        </div>
+        <div className="min-w-0">
+          <h3 className="font-medium">补充明细</h3>
+          <ul className="mt-0.5 space-y-0.5 text-muted-foreground">
+            <li className="break-words">
+              自动补推与原规则重合 {backtest.strictBaseOverlap} 条；仅原规则 {backtest.strictBaseOnly} 条；仅自动补推 {backtest.strictSiteOnly} 条
+            </li>
+            <li className="break-words">
+              人工推荐与原规则重合 {backtest.overlapBaseAndSite} 条；仅原规则 {backtest.baseOnly} 条；仅人工推荐 {backtest.siteOnly} 条
+            </li>
+            <li className="break-words">
+              人工推荐比降低{scoreDrop}分多覆盖 {backtest.siteIncrementOverSimple} 条；原规则与人工推荐合计比降低{scoreDrop}分多覆盖 {backtest.unionIncrementOverSimple} 条
+            </li>
+            <li className="break-words">
+              降低{scoreDrop}分区间公开资讯 {backtest.sameBandPublicEvents} 条，其中人工推荐 {backtest.sameBandSiteRecommended} 条
+            </li>
+            <li className="break-words">
+              人工推送遗漏：原规则 {backtest.manualMissedByBase} 条 / 降低{scoreDrop}分 {backtest.manualMissedBySimple} 条 / 人工推荐 {backtest.manualMissedBySite} 条 / 原规则与人工推荐合计 {backtest.manualMissedByUnion} 条
+            </li>
+            <li className="break-words">
+              补回人工推送：人工推荐 {backtest.manualRecoveredBySite} 条 / 自动补推 {backtest.strictManualRecoveredBySite} 条；自动补推合计仍遗漏 {backtest.strictManualMissedByUnion} 条
+            </li>
+            <li className="break-words">
+              预计投递：原规则 {backtest.baseDeliveriesEstimate} 次 / 原规则与人工推荐合计 {backtest.unionDeliveriesEstimate} 次；人工推荐新增 {backtest.deliveryDeltaOverBase} 次（{backtest.siteIncrementOverBase} 条 × {backtest.targetCount} 个目标）
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      {exclusionReasons.length > 0 && (
+        <div className="text-xs leading-5">
+          <h3 className="font-medium">未达原规则的主要原因</h3>
+          <div className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-muted-foreground">
+            {exclusionReasons.map(([reason, count]) => (
+              <span key={reason} className="break-words">{EXCLUSION_REASON_LABELS[reason] ?? reason} {count}</span>
+            ))}
+          </div>
+        </div>
       )}
-      {candidate.assessment.riskFlags.length > 0 && (
-        <p className="mt-0.5 text-[11px] text-amber-800">
-          风险/缺失：{candidate.assessment.riskFlags.map((flag) => SITE_VALUE_RISK_LABELS[flag] ?? flag).join('、')}
-        </p>
+      {manualMissReasons.length > 0 && (
+        <div className="text-xs leading-5">
+          <h3 className="font-medium">人工推送未被覆盖的原因</h3>
+          <div className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-muted-foreground">
+            {manualMissReasons.map(([reason, count]) => (
+              <span key={reason} className="break-words">{EXCLUSION_REASON_LABELS[reason] ?? reason} {count}</span>
+            ))}
+          </div>
+        </div>
       )}
-      <p className="mt-0.5 break-words text-[11px] leading-5 text-muted-foreground">{candidate.assessment.rationale.at(-1)}</p>
+
+      <div>
+        <h3 className="text-xs font-semibold">口径说明</h3>
+        <ul className="mt-0.5 space-y-0.5 text-xs leading-5 text-muted-foreground">
+          <li className="break-words">· 按事件去重，每件事只评估一次。</li>
+          <li className="break-words">· 原规则使用当前推送门槛；降低{scoreDrop}分只降低综合分门槛，相关度门槛不变。</li>
+          <li className="break-words">· 自动补推只从人工推荐中按标题里的动作和地点再筛一层。</li>
+          <li className="break-words">· 人工推送仅作对照，不代表正确答案。</li>
+          <li className="break-words">· 以上是历史模拟，不代表实际发送；未模拟实际发送渠道、免打扰、重试和历史推送拦截。</li>
+          {hasFallback && <li className="break-words">· 历史记录缺少评估时按当前内容补算。</li>}
+        </ul>
+      </div>
+
+      {backtest.cases.length > 0 && (
+        <div>
+          <h3 className="text-xs font-semibold">参考案例（{backtest.cases.length}）</h3>
+          <div className="mt-1 max-h-80 divide-y divide-border/60 overflow-y-auto border-y border-border/60">
+            {backtest.cases.map((item) => (
+              <BacktestCaseRow key={item.eventId} item={item} />
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function BacktestCaseRow({ item }: { item: SiteValueBacktestResult['cases'][number] }) {
+  const assessment = item.assessment
+  const observations = labelList(assessment.observationReasons, SITE_VALUE_OBSERVATION_LABELS)
+  const risks = labelList(item.riskFlags, SITE_VALUE_RISK_LABELS)
+  return (
+    <div className="py-2 text-xs">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] leading-5 text-muted-foreground">
+        <span>{item.publicDateKey}</span>
+        <span aria-hidden="true">·</span>
+        <span>综合 {item.genericScore}/{item.relevance}</span>
+        <span aria-hidden="true">·</span>
+        <span>选址 {item.siteScore}</span>
+        {item.tags.map((tag) => (
+          <span key={tag}>· {CASE_TAG_LABELS[tag] ?? tag}</span>
+        ))}
+      </div>
+      <p className="mt-0.5 break-words font-medium leading-5">{item.title}</p>
+      <p className="mt-0.5 break-words text-[11px] leading-5 text-muted-foreground">
+        {item.sourceName} · {SITE_VALUE_ENTITY_LABELS[assessment.entityType]} · {SITE_VALUE_ACTION_LABELS[assessment.action.type]} / {SITE_VALUE_STAGE_LABELS[assessment.action.stage]}
+        {assessment.city.length > 0 ? ` · 城市：${assessment.city.join('、')}` : ''}
+        {assessment.manualReview && observations ? ` · 观察：${observations}` : ''}
+        {risks ? ` · 风险：${risks}` : ''}
+      </p>
+      <p className="mt-0.5 break-words text-[11px] leading-5 text-muted-foreground">{assessment.rationale.at(-1)}</p>
     </div>
   )
 }
