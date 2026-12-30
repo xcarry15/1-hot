@@ -2,7 +2,7 @@ import { db } from './db';
 import { applyScorePolicy } from './score-policy';
 import { getWebhookConfigs } from './settings';
 import { parsePushMode } from '@/contracts/push';
-import { countPushableEvents } from '@/lib/push/policy';
+import { countPushableEvents, readPushSettings } from '@/lib/push/policy';
 
 export async function previewScorePolicy(weightEvent: number, weightContent: number, keywordBonus: number) {
   const articles = await db.article.findMany({
@@ -60,7 +60,9 @@ export async function previewPublicPublication(minScore: number, minRelevance: n
 
 export async function previewPushDelivery(minScore: number, minRelevance: number, pushMode: string) {
   // 预览必须复用真实推送队列的统一门禁；否则“预计推送数”会和实际执行结果漂移。
+  const stored = await readPushSettings();
   const pushable = await countPushableEvents({
+    ...stored,
     pushMode: parsePushMode(pushMode),
     minScore,
     minRelevance,

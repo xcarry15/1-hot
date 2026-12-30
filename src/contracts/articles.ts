@@ -4,6 +4,8 @@
  * 列表是摘要投影，详情才是完整投影；二者不能共用 select，避免列表把正文、
  * 内容哈希、重试与去重内部状态意外扩散到浏览器。
  */
+import type { SiteValueAssessment } from '@/contracts/site-selection';
+
 export type ArticleListSort =
   | 'newest'
   | 'oldest'
@@ -80,6 +82,8 @@ export const ARTICLE_DETAIL_SELECT = {
   aiSnapshot: true,
   manualOverrides: true,
   manualCorrectedAt: true,
+  siteValueAssessment: true,
+  siteValueVersion: true,
   viewCount: true,
   originalClickCount: true,
   cleanContent: true,
@@ -188,6 +192,7 @@ export interface ArticleListItemDto extends ArticleListFieldsDto {
 export interface ArticleDetailDto extends ArticleFieldsDto {
   source: ArticleSourceDetailDto;
   pushLogs: ArticlePushLogDto[];
+  siteValue?: SiteValueAssessment | null;
 }
 
 export interface ArticlePaginationDto {
@@ -233,6 +238,7 @@ export type ArticleDetailRecord = Omit<
 > & DetailDates & {
   source: ArticleSourceDetailDto;
   pushLogs: ArticlePushLogRecord[];
+  siteValue?: SiteValueAssessment | null;
   event: {
     id: string;
     articleCount: number;
@@ -328,6 +334,7 @@ export function serializeArticleListItem(article: ArticleListRecord): ArticleLis
 export function serializeArticleDetail(article: ArticleDetailRecord): ArticleDetailDto {
   return {
     ...serializeArticleListFields(article),
+    ...(article.siteValue ? { siteValue: article.siteValue } : {}),
     eventSubjects: article.eventSubjects,
     eventAction: article.eventAction,
     eventObject: article.eventObject,

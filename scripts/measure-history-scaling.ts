@@ -89,6 +89,7 @@ async function runWorker(databaseUrl: string, scale: number): Promise<void> {
   const { hasDueTechnicalRecovery } = await import('../src/lib/technical-work-queue-service');
   const { maybeEnqueueCrawl } = await import('../src/lib/scheduler');
   const { previewPushDelivery } = await import('../src/lib/score-policy-service');
+  const { hasDuePushableEvent, findPushableEventBatch } = await import('../src/lib/push/policy');
   const { findRecentPushedEventDuplicate } = await import('../src/lib/event-clustering-service');
 
   const dbPath = new URL(`file:${databaseUrl.replace(/^file:/, '')}`).pathname;
@@ -233,18 +234,56 @@ async function runWorker(databaseUrl: string, scale: number): Promise<void> {
     await db.article.update({ where: { id: articleId }, data: { eventId } });
   }
 
+  // 固定一条未推送的选址补充事件：用于测量新开关开启后站点分支查询不随冷历史增长。
+  const fixedSiteTs = new Date(nowMs - 30 * 60_000);
+  await db.article.create({
+    data: {
+      id: 'recent-site-a', sourceId: 's1', url: 'https://example.invalid/recent/site',
+      title: '固定选址活动窗口文章', rawContent: '<article><p>固定选址正文</p></article>',
+      cleanContent: '固定选址活动窗口正文内容，用于保持相同的近期活动密度。',
+      articleBody: '<article>固定选址活动窗口正文</article>', contentHash: 'recent-site-hash',
+      clusterStatus: 'clustered', clusteredAt: fixedSiteTs,
+      eventSubjects: '["品牌"]', eventAction: '正式开店', eventObject: '事项', eventKey: 'recent-site-key',
+      eventKeyConfidence: 90, fetchStatus: 'fetched', relevance: 80, summary: '固定选址摘要',
+      brand: '活动品牌', category: '零售', keyPoints: '["要点"]', score: 55, eventScore: 75,
+      contentScore: 80, rawScore: 55, adProbability: 5, aiConfidence: 90, isAd: false, aiStatus: 'done',
+      promptVersion: 'v25', aiSnapshot: '{}', manualOverrides: '[]', publicOverride: 'auto',
+      publicStatus: 'published', publicPublishedAt: fixedSiteTs, publicContentUpdatedAt: fixedSiteTs,
+      publishedAt: fixedSiteTs, createdAt: fixedSiteTs,
+      siteValueScore: 80, siteValueRecommend: true, siteValueAutoRecommend: true,
+      siteValueAssessment: '{"version":"site-value-v4","score":80,"recommend":true,"autoRecommend":true}',
+      siteValueVersion: 'site-value-v4',
+    },
+  });
+  await db.event.create({
+    data: {
+      id: 'recent-site-e', status: 'active', clusterReviewStatus: 'confirmed',
+      representativeArticleId: 'recent-site-a', firstSeenAt: fixedSiteTs, lastSeenAt: fixedSiteTs,
+      articleCount: 1, publicStatus: 'published', publicPublishedAt: fixedSiteTs,
+      publicDateKey: '2026-12-30', publicSortAt: fixedSiteTs, pushedAt: null, createdAt: fixedSiteTs,
+    },
+  });
+  await db.article.update({ where: { id: 'recent-site-a' }, data: { eventId: 'recent-site-e' } });
+
   await db.setting.createMany({
     data: [
       { id: 'set-crawl-last', key: 'scheduler_last_crawl_at', value: String(nowMs - 60_000) },
       { id: 'set-crawl-start', key: 'crawl_quiet_start', value: '00:00' },
       { id: 'set-crawl-end', key: 'crawl_quiet_end', value: '00:00' },
       { id: 'set-webhook', key: 'feishu_webhook_url', value: '[]' },
+      { id: 'set-site-enabled', key: 'site_value_auto_push_enabled', value: 'false' },
+      { id: 'set-site-activated', key: 'site_value_activated_at', value: '' },
     ],
   });
 
   await db.$executeRawUnsafe('ANALYZE');
 
   const historyWhereTime = nowMs - 7 * DAY_MS;
+  const siteCutoffMs = nowMs - 2 * 3_600_000;
+  const siteFrom = `LEFT JOIN articles AS j0 ON j0.id=events.representativeArticleId LEFT JOIN sources AS j1 ON j1.id=j0.sourceId`;
+  const siteWhere = `WHERE events.pushedAt IS NULL AND events.pushBlockedReason='' AND events.pushRetryCount < 5 AND events.status='active' AND events.clusterReviewStatus='confirmed' AND events.publicStatus='published' AND events.publicPublishedAt IS NOT NULL AND events.publicPublishedAt >= ${siteCutoffMs} AND events.createdAt >= ${siteCutoffMs} AND events.pushRepEligible=1 AND events.siteValueRecommend=1 AND events.siteValueAutoRecommend=1 AND j0.id IS NOT NULL AND j0.publicStatus='published' AND j0.relevance >= 70 AND j0.isAd=0 AND (j0.adProbability IS NULL OR j0.adProbability < 50) AND j0.aiStatus='done' AND j0.clusterStatus='clustered' AND j0.aiConfidence IS NOT NULL AND j0.aiConfidence >= 70 AND j0.siteValueRecommend=1 AND j0.siteValueAutoRecommend=1 AND j0.siteValueVersion='site-value-v4' AND (j0.technicalIgnoredAt IS NULL OR (j0.technicalIgnoredStages <> '' AND NOT j0.technicalIgnoredStages LIKE '%|push|%')) AND j1.id IS NOT NULL AND j1.publicEnabled=1 AND j1.deletedAt IS NULL AND (events.nextPushRetryAt IS NULL OR events.nextPushRetryAt <= ${nowMs})`;
+  const genericFrom = `LEFT JOIN articles AS j0 ON j0.id=events.representativeArticleId LEFT JOIN sources AS j1 ON j1.id=j0.sourceId`;
+  const genericWhere = `WHERE events.pushedAt IS NULL AND events.pushBlockedReason='' AND events.pushRetryCount < 5 AND events.status='active' AND events.clusterReviewStatus='confirmed' AND events.pushRepEligible=1 AND events.pushRepScore>=75 AND events.pushRepRelevance>=70 AND j0.score>=75 AND j0.relevance>=70 AND j0.isAd=0 AND j0.aiStatus='done' AND j0.clusterStatus='clustered' AND (j0.technicalIgnoredAt IS NULL OR (j0.technicalIgnoredStages <> '' AND NOT j0.technicalIgnoredStages LIKE '%|push|%')) AND j1.id IS NOT NULL AND j1.deletedAt IS NULL AND j0.id IS NOT NULL AND (events.nextPushRetryAt IS NULL OR events.nextPushRetryAt <= ${nowMs})`;
   const vmStatements: Record<string, string> = {
     process_reset_update: `UPDATE articles INDEXED BY articles_process_reset_idx SET fetchStatus='pending', fetchError=NULL, updatedAt=${nowMs} WHERE EXISTS (SELECT 1 FROM sources s WHERE s.id=articles.sourceId AND s.deletedAt IS NULL AND s.id IS NOT NULL) AND articles.cleanContent='' AND articles.fetchStatus='fetched' AND (articles.technicalIgnoredAt IS NULL OR (articles.technicalIgnoredStages <> '' AND articles.technicalIgnoredStages NOT LIKE '%|process|%')) AND articles.eventId IS NULL AND articles.clusterStatus='pending' AND articles.publicStatus='unpublished'`,
     process_pending_count: `SELECT COUNT(*) FROM articles INDEXED BY articles_process_pending_idx WHERE articles.fetchStatus='pending' AND EXISTS (SELECT 1 FROM sources s WHERE s.id=articles.sourceId AND s.deletedAt IS NULL AND s.id IS NOT NULL) AND (articles.technicalIgnoredAt IS NULL OR (articles.technicalIgnoredStages <> '' AND articles.technicalIgnoredStages NOT LIKE '%|process|%'))`,
@@ -258,6 +297,8 @@ async function runWorker(databaseUrl: string, scale: number): Promise<void> {
     technical_recovery: `SELECT articles.id FROM articles INDEXED BY articles_fetch_failed_retry_idx WHERE articles.fetchStatus='failed' AND articles.nextFetchRetryAt <= ${nowMs} AND (articles.technicalIgnoredAt IS NULL OR (articles.technicalIgnoredStages <> '' AND articles.technicalIgnoredStages NOT LIKE '%|process|%')) AND articles.sourceId IN (SELECT id FROM sources WHERE enabled=1 AND deletedAt IS NULL) UNION ALL SELECT articles.id FROM articles INDEXED BY articles_ai_failed_retry_idx WHERE articles.aiStatus='failed' AND articles.nextAiRetryAt <= ${nowMs} AND (articles.technicalIgnoredAt IS NULL OR (articles.technicalIgnoredStages <> '' AND articles.technicalIgnoredStages NOT LIKE '%|ai|%')) AND articles.sourceId IN (SELECT id FROM sources WHERE enabled=1 AND deletedAt IS NULL) UNION ALL SELECT articles.id FROM articles INDEXED BY articles_ai_pending_retry_idx WHERE articles.aiStatus='pending' AND articles.nextAiRetryAt <= ${nowMs} AND (articles.technicalIgnoredAt IS NULL OR (articles.technicalIgnoredStages <> '' AND articles.technicalIgnoredStages NOT LIKE '%|ai|%')) AND articles.sourceId IN (SELECT id FROM sources WHERE enabled=1 AND deletedAt IS NULL) UNION ALL SELECT articles.id FROM articles WHERE articles.clusterStatus='failed' AND articles.nextClusterRetryAt <= ${nowMs} AND (articles.technicalIgnoredAt IS NULL OR (articles.technicalIgnoredStages <> '' AND articles.technicalIgnoredStages NOT LIKE '%|cluster|%')) AND articles.sourceId IN (SELECT id FROM sources WHERE enabled=1 AND deletedAt IS NULL) LIMIT 1`,
     crawl_job_latest: `SELECT createdAt FROM jobs WHERE type='full' AND idempotencyKey LIKE 'crawl:%' ORDER BY createdAt DESC LIMIT 1`,
     pushable_first: `SELECT events.id FROM events INDEXED BY events_push_queue_idx LEFT JOIN articles AS j0 ON j0.id=events.representativeArticleId LEFT JOIN sources AS j1 ON j1.id=j0.sourceId WHERE (events.pushedAt IS NULL AND events.pushBlockedReason='' AND events.pushRetryCount < 5 AND events.status='active' AND events.clusterReviewStatus='confirmed' AND events.pushRepEligible=1 AND events.pushRepScore>=75 AND events.pushRepRelevance>=70 AND (j0.score>=75 AND j0.relevance>=70 AND j0.isAd=0 AND j0.aiStatus='done' AND j0.clusterStatus='clustered' AND (j0.technicalIgnoredAt IS NULL OR (j0.technicalIgnoredStages <> '' AND NOT j0.technicalIgnoredStages LIKE '%|push|%')) AND (j1.deletedAt IS NULL AND j1.id IS NOT NULL) AND j0.id IS NOT NULL) AND (events.nextPushRetryAt IS NULL OR events.nextPushRetryAt <= ${nowMs})) LIMIT 1`,
+    site_pushable_first: `SELECT events.id FROM events INDEXED BY events_site_value_queue_idx ${siteFrom} ${siteWhere} LIMIT 1`,
+    site_pushable_union_count: `SELECT COUNT(*) AS count FROM (SELECT events.id FROM events INDEXED BY events_push_queue_idx ${genericFrom} ${genericWhere} UNION SELECT events.id FROM events INDEXED BY events_site_value_queue_idx ${siteFrom} ${siteWhere}) AS pushable_events`,
     analyze_count: `SELECT COUNT(*) AS count FROM articles INDEXED BY articles_clusterStatus_nextClusterRetryAt_createdAt_idx WHERE articles.clusterStatus='pending' AND articles.aiStatus IN ('pending','failed') AND articles.fetchStatus='fetched' AND articles.eventId IS NULL AND EXISTS (SELECT 1 FROM sources s WHERE s.id=articles.sourceId AND s.deletedAt IS NULL AND s.id IS NOT NULL) AND (articles.technicalIgnoredAt IS NULL OR (articles.technicalIgnoredStages <> '' AND articles.technicalIgnoredStages NOT LIKE '%|ai|%')) AND (articles.nextAiRetryAt IS NULL OR articles.nextAiRetryAt <= ${nowMs})`,
     analyze_page: `SELECT articles.id FROM articles INDEXED BY articles_clusterStatus_nextClusterRetryAt_createdAt_idx WHERE articles.clusterStatus='pending' AND articles.aiStatus IN ('pending','failed') AND articles.fetchStatus='fetched' AND articles.eventId IS NULL AND EXISTS (SELECT 1 FROM sources s WHERE s.id=articles.sourceId AND s.deletedAt IS NULL AND s.id IS NOT NULL) AND (articles.technicalIgnoredAt IS NULL OR (articles.technicalIgnoredStages <> '' AND articles.technicalIgnoredStages NOT LIKE '%|ai|%')) AND (articles.nextAiRetryAt IS NULL OR articles.nextAiRetryAt <= ${nowMs}) ORDER BY articles.createdAt ASC LIMIT 100`,
   };
@@ -292,6 +333,21 @@ async function runWorker(databaseUrl: string, scale: number): Promise<void> {
   await measure('maybeEnqueueCrawl(not due)', () => maybeEnqueueCrawl(schedulerSettings));
   await measure('previewPushDelivery(no due)', () => previewPushDelivery(75, 70, 'realtime'));
   await measure('findRecentPushedEventDuplicate', () => findRecentPushedEventDuplicate('recent-a-000', 'recent-e-000'));
+
+  await db.setting.updateMany({ where: { key: 'site_value_auto_push_enabled' }, data: { value: 'true' } });
+  await db.setting.updateMany({ where: { key: 'site_value_activated_at' }, data: { value: String(siteCutoffMs) } });
+  const siteOnSettings = {
+    pushMode: 'realtime' as const,
+    minScore: 75,
+    minRelevance: 70,
+    siteValueAutoPushEnabled: true,
+    siteValueActivatedAt: siteCutoffMs,
+  };
+  await measure('previewPushDelivery(site on, fixed site due)', () => previewPushDelivery(75, 70, 'realtime'));
+  await measure('hasDuePushableEvent(site on)', () => hasDuePushableEvent(siteOnSettings));
+  await measure('findPushableEventBatch(site on)', async () => (
+    (await findPushableEventBatch(siteOnSettings)).map((row) => row.id).sort()
+  ));
 
   // 固定的一条新增待聚类文章；两个规模下应得到相同处理结果与相同发布/推送物化状态。
   await db.article.create({

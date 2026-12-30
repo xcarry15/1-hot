@@ -51,6 +51,11 @@ export function buildAiResetData(options: { preserveManualOverrides?: boolean } 
       isAd: false,
       // 最近一次 AI 证据（snapshot）保留；重置只清当前生效投影，便于人工恢复。
     }),
+    siteValueScore: 0,
+    siteValueRecommend: false,
+    siteValueAutoRecommend: false,
+    siteValueAssessment: '',
+    siteValueVersion: '',
     scorePolicyVersion: '',
     aiModel: '',
     aiProvider: '',

@@ -6,6 +6,7 @@ import type { ArticleDetailDto } from '@/contracts/articles';
 import { SectionHeader } from './workspace-primitives';
 import { fullTimeLabel, pushStatusLabel } from './utils';
 import { WORKSPACE_SURFACE_CLASS } from './styles';
+import { SiteValueSummary } from './site-value-summary';
 
 interface ArticleWorkspaceSupportPanelsProps {
   detail: ArticleDetailDto;
@@ -26,6 +27,7 @@ export const ArticleWorkspaceSupportPanels = memo(function ArticleWorkspaceSuppo
 
   return (
     <>
+      {detail.siteValue && <SiteValueSummary assessment={detail.siteValue} />}
       <section className={WORKSPACE_SURFACE_CLASS}>
         <button
           type="button"

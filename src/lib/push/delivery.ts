@@ -24,6 +24,7 @@ import { getEventReleaseBlockReason, type EventReleaseBlockReason } from '@/lib/
 import { maskWebhookTarget } from '@/lib/webhook-display';
 import { computeLegacyPushTargetHash, computePushTargetHash } from '@/lib/push/target-identity';
 import { isTechnicalStageIgnored, withTechnicalStageIgnore } from '@/lib/technical-ignore';
+import { isSiteValueAutoEligible } from '@/lib/site-selection/policy';
 
 export type PushDeliveryMode = 'normal' | 'retry_failed' | 'manual_force' | 'repush_all';
 
@@ -315,7 +316,7 @@ async function pushEventToFeishuInternal(
   assertNotAborted(signal);
   const event = await db.event.findUnique({
     where: { id: eventId },
-    include: { representativeArticle: { include: { source: { select: { name: true, deletedAt: true } } } } },
+    include: { representativeArticle: { include: { source: { select: { name: true, publicEnabled: true, deletedAt: true } } } } },
   });
   if (!event || !event.representativeArticle) return emptyPushResult(mode, 'failed', '事件或代表文章不存在');
   const article = event.representativeArticle;
@@ -342,6 +343,9 @@ async function pushEventToFeishuInternal(
   }
 
   if (mode === 'normal' || mode === 'retry_failed') {
+    if (event.pushBlockedReason) {
+      return emptyPushResult(mode, 'failed', '事件存在人工或系统推送阻断，需人工确认后处理');
+    }
     if (isTechnicalStageIgnored(article, 'push')) {
       return emptyPushResult(mode, 'failed', '文章已忽略推送技术异常，不参与自动推送；可人工确认后强制推送');
     }
@@ -352,8 +356,9 @@ async function pushEventToFeishuInternal(
     if (settings.pushMode === 'off') {
       return emptyPushResult(mode, 'failed', '当前推送模式已关闭');
     }
-    if (article.score < settings.minScore || article.relevance < settings.minRelevance) {
-      return emptyPushResult(mode, 'failed', '文章未达到推送阈值');
+    const genericThresholdPassed = article.score >= settings.minScore && article.relevance >= settings.minRelevance;
+    if (!genericThresholdPassed && !isSiteValueAutoEligible(event, article, settings)) {
+      return emptyPushResult(mode, 'failed', '文章未达到推送阈值，且不满足选址补充分支资格');
     }
   }
 

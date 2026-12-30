@@ -107,6 +107,8 @@ describe('Article API DTO', () => {
     expect(ARTICLE_LIST_SELECT).not.toHaveProperty('fetchError');
     expect(ARTICLE_DETAIL_SELECT).toHaveProperty('cleanContent', true);
     expect(ARTICLE_DETAIL_SELECT).toHaveProperty('aiSnapshot', true);
+    expect(ARTICLE_DETAIL_SELECT).toHaveProperty('siteValueAssessment', true);
+    expect(ARTICLE_DETAIL_SELECT).toHaveProperty('siteValueVersion', true);
     expect(detail.pushLogs[0]?.createdAt).toBe('2026-07-11T02:00:00.000Z');
     expect(detail.pushLogs[0]?.webhookTarget).toBe('https://open.feishu.cn/…/***test');
     expect(detail.pushLogs[0]).not.toHaveProperty('webhookUrl');

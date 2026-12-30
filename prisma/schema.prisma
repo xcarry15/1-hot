@@ -72,6 +72,12 @@ model Article {
   category                     String      @default("") // 餐饮/零售/品牌/加盟/其他
   keyPoints                    String      @default("[]") // JSON array
   score                        Int         @default(0) // 0-100
+  // 选址价值影子评估：独立于通用评分，默认仅展示/回测，显式启用后才参与后续自动推送选取。
+  siteValueScore               Int         @default(0)
+  siteValueRecommend           Boolean     @default(false)
+  siteValueAutoRecommend       Boolean     @default(false)
+  siteValueAssessment          String      @default("")
+  siteValueVersion             String      @default("")
   keywordMatched               Boolean     @default(false) // 处理阶段是否命中已配置关键词；用于确定性特殊加分
   industryTitleMatched         Boolean     @default(false) // 标题是否命中餐饮/零售行业信号；用于解释保留原因，不参与加分
   keywordRetentionReason       String      @default("") // 过滤决策：blacklisted/unconfigured/whitelist/industry_title/rejected；空为历史数据
@@ -155,6 +161,8 @@ model Event {
   pushRepScore            Int       @default(0)
   pushRepRelevance        Int       @default(0)
   pushRepEligible         Boolean   @default(false)
+  siteValueRecommend      Boolean   @default(false)
+  siteValueAutoRecommend  Boolean   @default(false)
   // 公开入口以 Event.id 为主键，互动累计值必须随 Event 保存，不能绑在可能变更的代表 Article 上。
   viewCount               Int       @default(0)
   originalClickCount      Int       @default(0)

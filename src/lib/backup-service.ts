@@ -14,6 +14,7 @@ import { projectBackupSchema, formatProjectBackupError } from '@/lib/backup-sche
 import { invalidateKeywordRuntimeCaches } from '@/lib/keyword-service';
 import { PROMPT_VERSIONS_SETTING_KEY, listPromptVersions } from '@/lib/prompt-version-service';
 import { serializeParserConfig } from '@/lib/source-config';
+import { SETTING_KEYS } from '@/lib/settings-catalog';
 import { mergeSettingsRebuildPlan, SETTINGS_REBUILD_KEY } from '@/lib/settings-rebuild-service';
 import {
   exportSettingsValues,
@@ -188,7 +189,16 @@ export async function restoreProjectBackup(input: unknown): Promise<ProjectBacku
   }
 
   await db.$transaction(async (tx) => {
-    const settingsResult = await updateSettingsInTransaction(tx, backup.settings, {
+    // 备份恢复只能还原可编辑配置，不能借旧备份重新开启选址自动补充或重置启用时间水位。
+    const currentSiteToggle = await tx.setting.findUnique({
+      where: { key: SETTING_KEYS.SITE_VALUE_AUTO_PUSH_ENABLED },
+      select: { value: true },
+    });
+    const restoredSettings: Record<string, string> = { ...backup.settings };
+    delete restoredSettings[SETTING_KEYS.SITE_VALUE_AUTO_PUSH_ENABLED];
+    delete restoredSettings[SETTING_KEYS.SITE_VALUE_ACTIVATED_AT];
+    restoredSettings[SETTING_KEYS.SITE_VALUE_AUTO_PUSH_ENABLED] = currentSiteToggle?.value === 'true' ? 'true' : 'false';
+    const settingsResult = await updateSettingsInTransaction(tx, restoredSettings, {
       preserveRedactedSensitive: false,
     });
     if (!settingsResult.ok) {

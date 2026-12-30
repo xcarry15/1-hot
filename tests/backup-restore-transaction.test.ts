@@ -143,6 +143,29 @@ describe('完整配置恢复事务边界', () => {
     expect(mocks.invalidatePublicTools).toHaveBeenCalledTimes(1);
   });
 
+  it('备份恢复不能借旧配置开启选址自动补充或重置启用时间水位', async () => {
+    mocks.settingFindUnique.mockImplementation(async (args: { where: { key: string } }) => (
+      args.where.key === 'site_value_auto_push_enabled' ? { value: 'false' } : null
+    ));
+    await restoreProjectBackup({
+      ...backup,
+      settings: { ...backup.settings, site_value_auto_push_enabled: 'true' },
+    });
+    const restoredSettings = mocks.updateSettingsInTransaction.mock.calls.at(-1)?.[1] as Record<string, string>;
+    expect(restoredSettings.site_value_auto_push_enabled).toBe('false');
+    expect(restoredSettings).not.toHaveProperty('site_value_activated_at');
+
+    mocks.updateSettingsInTransaction.mockClear();
+    mocks.settingFindUnique.mockImplementation(async (args: { where: { key: string } }) => (
+      args.where.key === 'site_value_auto_push_enabled' ? { value: 'true' } : null
+    ));
+    await restoreProjectBackup({
+      ...backup,
+      settings: { ...backup.settings, site_value_auto_push_enabled: 'false' },
+    });
+    expect((mocks.updateSettingsInTransaction.mock.calls.at(-1)?.[1] as Record<string, string>).site_value_auto_push_enabled).toBe('true');
+  });
+
   it('事务内任一模块失败时，不刷新缓存或声明恢复成功', async () => {
     mocks.replaceToolDirectorySnapshotInTransaction.mockRejectedValue(new Error('工具目录恢复失败'));
 

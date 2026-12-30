@@ -36,6 +36,7 @@ import {
   type ManualCalibrationValues,
 } from './article-calibration';
 import { parseAiAnalysisOutput } from './ai-output';
+import { buildSiteValueUpdateFromArticle } from './site-selection/persist';
 import { summarizeAIError } from './ai-error';
 import {
   AI_STATUS_CODEC,
@@ -185,6 +186,7 @@ async function deepAnalyze(article: AiProcessArticle, settings: AIAnalysisPolicy
   provider: string;
   promptHash: string;
   summary: string;
+  analysisText: string;
   brand: string;
   eventSubjects: string[];
   eventAction: string;
@@ -255,6 +257,7 @@ async function deepAnalyze(article: AiProcessArticle, settings: AIAnalysisPolicy
       category: parsed.category,
       contentScore: parsed.content_score,
       summary: parsed.summary,
+      analysisText: textContent.slice(0, 12_000),
       brand: serializeBrands(parsed.brand),
       eventSubjects: parsed.event_subjects,
       eventAction: parsed.event_action,
@@ -409,6 +412,23 @@ export async function processWithAI(
       keywordMatched: article.keywordMatched === true,
       keywordBonus: keywordMatchBonus,
     });
+    const siteValueFields = buildSiteValueUpdateFromArticle({
+      title: article.title,
+      cleanContent: step2.analysisText,
+      brand: effective.brand,
+      eventSubjects: effective.eventSubjects,
+      eventAction: effective.eventAction,
+      eventObject: effective.eventObject,
+      summary: effective.summary,
+      keyPoints: effective.keyPoints,
+      category: effective.category,
+      aiConfidence: step2.confidence,
+      contentScore: effective.contentScore,
+      eventScore: effective.eventScore,
+      relevance: effective.relevance,
+      isAd: effective.isAd,
+      adProbability: effective.adProbability,
+    });
 
     const hasCompleteEventIdentity = isCompleteEventIdentity(effectiveIdentity);
     const noValue = isNoValueAnalysis({
@@ -436,6 +456,7 @@ export async function processWithAI(
             ? capEventIdentityConfidence(effectiveIdentity, 100)
             : step2.eventKeyConfidence,
         keyPoints: effective.keyPoints,
+        ...siteValueFields,
         ...effectiveScore,
         eventScore: effective.eventScore,
         contentScore: effective.contentScore,

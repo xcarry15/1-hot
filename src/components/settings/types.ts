@@ -28,6 +28,7 @@ export interface Settings extends Record<PromptBlockKey, string> {
   public_min_score: string
   public_min_relevance: string
   public_hide_ads: string
+  site_value_auto_push_enabled: string
   auto_crawl_enabled: string
   crawl_interval_min: string
   crawl_quiet_start: string

@@ -225,6 +225,13 @@ describe('processWithAI 结果处理', () => {
       model: 'audit-model',
       provider: 'deepseek',
     });
+    expect(updateCall?.[0].data).toMatchObject({
+      siteValueVersion: 'site-value-v4',
+      siteValueScore: expect.any(Number),
+      siteValueRecommend: expect.any(Boolean),
+      siteValueAutoRecommend: expect.any(Boolean),
+      siteValueAssessment: expect.any(String),
+    });
   });
 
   it('聚合文章仍保留模型选定的单个主事件身份', async () => {

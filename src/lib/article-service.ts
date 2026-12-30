@@ -49,6 +49,7 @@ import {
 } from '@/contracts/event-identity';
 import { clusterArticle, markClusterFailure } from '@/lib/event-clustering-service';
 import { buildArticleSearchWhere } from '@/lib/article-search';
+import { buildSiteValueUpdateFromArticle, resolveSiteValueAssessment } from '@/lib/site-selection/persist';
 
 // ── 类型化筛选器 ────────────────────────────────────────────────
 
@@ -269,6 +270,9 @@ export async function updateArticleEditorial(id: string, input: UpdateArticleEdi
     where: { id },
     select: {
       id: true,
+      title: true,
+      cleanContent: true,
+      aiConfidence: true,
       summary: true,
       brand: true,
       category: true,
@@ -381,6 +385,23 @@ export async function updateArticleEditorial(id: string, input: UpdateArticleEdi
       keywordBonus: keywordMatchBonus,
     }));
   }
+  Object.assign(data, buildSiteValueUpdateFromArticle({
+    title: current.title,
+    cleanContent: current.cleanContent,
+    brand: typeof data.brand === 'string' ? data.brand : current.brand,
+    eventSubjects: typeof data.eventSubjects === 'string' ? data.eventSubjects : current.eventSubjects,
+    eventAction: typeof data.eventAction === 'string' ? data.eventAction : current.eventAction,
+    eventObject: typeof data.eventObject === 'string' ? data.eventObject : current.eventObject,
+    summary: typeof data.summary === 'string' ? data.summary : current.summary,
+    keyPoints: typeof data.keyPoints === 'string' ? data.keyPoints : current.keyPoints,
+    category: typeof data.category === 'string' ? data.category : current.category,
+    aiConfidence: current.aiConfidence,
+    contentScore: typeof data.contentScore === 'number' ? data.contentScore : current.contentScore,
+    eventScore: typeof data.eventScore === 'number' ? data.eventScore : current.eventScore,
+    relevance: typeof data.relevance === 'number' ? data.relevance : current.relevance,
+    isAd: nextIsAd,
+    adProbability: nextAdProbability,
+  }));
   Object.assign(data, buildManualOverrideUpdate(current.manualOverrides, touched, validRestored));
   const contentChanged = touched.some((field) => ['summary', 'brand', 'category', 'keyPoints'].includes(field))
     || validRestored.some((field) => ['summary', 'brand', 'category', 'keyPoints'].includes(field));
@@ -437,6 +458,7 @@ export async function getArticleDetail(id: string): Promise<ArticleDetailDto | n
     },
   });
   if (!article) return null;
+  const siteValue = resolveSiteValueAssessment(article);
   const pushLogs = await db.pushLog.findMany({
     // 移动/合并后按发生时PushLog归属查询历史，不只依赖当前eventId。
     where: {
@@ -465,6 +487,7 @@ export async function getArticleDetail(id: string): Promise<ArticleDetailDto | n
   });
   return serializeArticleDetail({
     ...article,
+    siteValue,
     pushLogs: pushLogs.map(({ target, ...log }) => ({
       ...log,
       articleId: log.representativeArticleId ?? article.id,

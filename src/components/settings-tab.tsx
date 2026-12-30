@@ -26,6 +26,7 @@ const sectionLoading = () => <Skeleton className="mt-4 h-40 w-full" />
 const loadAiModel = () => import('@/components/settings/ai-model')
 const loadPrompts = () => import('@/components/settings/prompts')
 const loadPush = () => import('@/components/settings/push')
+const loadSiteValue = () => import('@/components/settings/site-value')
 const loadData = () => import('@/components/settings/data')
 const loadBackup = () => import('@/components/settings/backup')
 const loadKeywords = () => import('@/components/keywords-tab')
@@ -39,6 +40,7 @@ const loadProxy = () => import('@/components/settings/proxy')
 const AiModelTab = dynamic(loadAiModel, { loading: sectionLoading })
 const PromptsTab = dynamic(loadPrompts, { loading: sectionLoading })
 const PushTab = dynamic(loadPush, { loading: sectionLoading })
+const SiteValueTab = dynamic(loadSiteValue, { loading: sectionLoading })
 const DataTab = dynamic(loadData, { loading: sectionLoading })
 const BackupTab = dynamic(loadBackup, { loading: sectionLoading })
 const KeywordsTab = dynamic(loadKeywords, { loading: sectionLoading })
@@ -59,6 +61,7 @@ const sectionLoaders: Record<string, () => Promise<unknown>> = {
   'ai-model': loadAiModel,
   prompts: loadPrompts,
   push: loadPush,
+  'site-value': loadSiteValue,
   data: loadData,
   backup: loadBackup,
   tools: loadToolDirectory,
@@ -150,7 +153,7 @@ export default function SettingsTab({ active = true }: { active?: boolean }) {
     const params = new URLSearchParams(window.location.search)
     const tab = params.get('settingsTab')
     const view = params.get('dashboardView')
-    const validTabs = ['dashboard', 'public', 'sources', 'keywords', 'ai-model', 'prompts', 'push', 'proxy', 'data', 'tools']
+    const validTabs = ['dashboard', 'public', 'sources', 'keywords', 'ai-model', 'prompts', 'push', 'site-value', 'proxy', 'data', 'tools']
     if (tab && validTabs.includes(tab)) setActiveTab(tab)
     if (view === 'analytics' || view === 'content') setDashboardView(view)
   }, [])
@@ -500,6 +503,7 @@ export default function SettingsTab({ active = true }: { active?: boolean }) {
             <TabsTrigger value="ai-model" data-value="ai-model" className="h-11 rounded-none border-0 border-b-2 border-transparent px-2.5 text-[13px] text-muted-foreground transition-colors hover:text-foreground data-[state=active]:border-foreground data-[state=active]:font-semibold data-[state=active]:text-foreground sm:px-3">AI 模型</TabsTrigger>
             <TabsTrigger value="prompts" data-value="prompts" className="h-11 rounded-none border-0 border-b-2 border-transparent px-2.5 text-[13px] text-muted-foreground transition-colors hover:text-foreground data-[state=active]:border-foreground data-[state=active]:font-semibold data-[state=active]:text-foreground sm:px-3">提示词</TabsTrigger>
             <TabsTrigger value="push" data-value="push" className="h-11 rounded-none border-0 border-b-2 border-transparent px-2.5 text-[13px] text-muted-foreground transition-colors hover:text-foreground data-[state=active]:border-foreground data-[state=active]:font-semibold data-[state=active]:text-foreground sm:px-3">推送</TabsTrigger>
+            <TabsTrigger value="site-value" data-value="site-value" className="h-11 rounded-none border-0 border-b-2 border-transparent px-2.5 text-[13px] text-muted-foreground transition-colors hover:text-foreground data-[state=active]:border-foreground data-[state=active]:font-semibold data-[state=active]:text-foreground sm:px-3">选址价值</TabsTrigger>
             <TabsTrigger value="proxy" data-value="proxy" className="h-11 rounded-none border-0 border-b-2 border-transparent px-2.5 text-[13px] text-muted-foreground transition-colors hover:text-foreground data-[state=active]:border-foreground data-[state=active]:font-semibold data-[state=active]:text-foreground sm:px-3">代理</TabsTrigger>
             <TabsTrigger value="data" data-value="data" className="h-11 rounded-none border-0 border-b-2 border-transparent px-2.5 text-[13px] text-muted-foreground transition-colors hover:text-foreground data-[state=active]:border-foreground data-[state=active]:font-semibold data-[state=active]:text-foreground sm:px-3">运维</TabsTrigger>
             <TabsTrigger value="tools" data-value="tools" className="h-11 rounded-none border-0 border-b-2 border-transparent px-2.5 text-[13px] text-muted-foreground transition-colors hover:text-foreground data-[state=active]:border-foreground data-[state=active]:font-semibold data-[state=active]:text-foreground sm:px-3">工具中心</TabsTrigger>
@@ -562,6 +566,10 @@ export default function SettingsTab({ active = true }: { active?: boolean }) {
             sensitiveStatus={sensitiveRevealState.push}
             onRetrySensitive={() => retrySensitiveSettings('push')}
           />
+        </TabsContent>
+
+        <TabsContent value="site-value" className="m-0 min-h-0 flex-1 overflow-auto px-3 pb-3 pt-3">
+          <SiteValueTab settings={settings} setSettings={setSettings} />
         </TabsContent>
 
         <TabsContent value="proxy" className="m-0 min-h-0 flex-1 overflow-auto px-3 pb-3 pt-3">

@@ -185,7 +185,15 @@ export async function updateSettingsInTransaction(
     SETTING_KEYS.AI_KEYWORD_MATCH_BONUS,
   ];
   const previousScoreSettings = await tx.setting.findMany({
-    where: { key: { in: scoreSettingKeys } },
+    where: {
+      key: {
+        in: [
+          ...scoreSettingKeys,
+          SETTING_KEYS.SITE_VALUE_AUTO_PUSH_ENABLED,
+          SETTING_KEYS.SITE_VALUE_ACTIVATED_AT,
+        ],
+      },
+    },
   });
   const previousScoreMap = Object.fromEntries(previousScoreSettings.map(x => [x.key, x.value]));
   const requestedEventWeight = normalizedData[SETTING_KEYS.AI_WEIGHT_EVENT];
@@ -218,6 +226,22 @@ export async function updateSettingsInTransaction(
   const rebuildQueued = scorePolicyChanged || publicationNeedsRebuild;
   for (const [key, value] of updates) {
     await tx.setting.upsert({ where: { key }, update: { value }, create: { key, value } });
+  }
+  const requestedSiteValueAutoPush = normalizedData[SETTING_KEYS.SITE_VALUE_AUTO_PUSH_ENABLED];
+  if (requestedSiteValueAutoPush !== undefined) {
+    const nextEnabled = requestedSiteValueAutoPush === 'true';
+    const previousEnabled = (previousScoreMap[SETTING_KEYS.SITE_VALUE_AUTO_PUSH_ENABLED] ?? 'false') === 'true';
+    const previousActivatedAt = previousScoreMap[SETTING_KEYS.SITE_VALUE_ACTIVATED_AT] ?? '';
+    let activationValue: string | null = null;
+    if (nextEnabled && (!previousEnabled || !previousActivatedAt)) activationValue = String(Date.now());
+    else if (!nextEnabled && previousActivatedAt) activationValue = '';
+    if (activationValue !== null) {
+      await tx.setting.upsert({
+        where: { key: SETTING_KEYS.SITE_VALUE_ACTIVATED_AT },
+        update: { value: activationValue },
+        create: { key: SETTING_KEYS.SITE_VALUE_ACTIVATED_AT, value: activationValue },
+      });
+    }
   }
   if (rebuildQueued) {
     const marker = await tx.setting.findUnique({

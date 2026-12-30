@@ -1,4 +1,5 @@
 import { db } from '@/lib/db';
+import { buildSiteValueUpdateFromArticle } from '@/lib/site-selection/persist';
 import { parseArticleAiSnapshot } from '@/lib/article-calibration';
 import {
   buildCanonicalEventKey,
@@ -15,7 +16,11 @@ import {
 export async function restoreArticleIdentityFromSnapshot(articleId: string, actor = 'admin'): Promise<boolean> {
   const article = await db.article.findUnique({
     where: { id: articleId },
-    select: { id: true, aiSnapshot: true, eventKeyConfidence: true },
+    select: {
+      id: true, title: true, cleanContent: true, aiSnapshot: true, eventKeyConfidence: true,
+      brand: true, summary: true, category: true, keyPoints: true,
+      aiConfidence: true, contentScore: true, eventScore: true, relevance: true, isAd: true, adProbability: true,
+    },
   });
   if (!article) return false;
   const snapshot = parseArticleAiSnapshot(article.aiSnapshot);
@@ -32,10 +37,28 @@ export async function restoreArticleIdentityFromSnapshot(articleId: string, acto
       ? snapshot.eventKeyConfidence
       : article.eventKeyConfidence ?? 0,
   );
+  const siteValueFields = buildSiteValueUpdateFromArticle({
+    title: article.title ?? '',
+    cleanContent: article.cleanContent ?? '',
+    brand: article.brand,
+    eventSubjects: JSON.stringify(identity.subjects),
+    eventAction: identity.action,
+    eventObject: identity.object,
+    summary: article.summary,
+    keyPoints: article.keyPoints,
+    category: article.category,
+    aiConfidence: article.aiConfidence,
+    contentScore: article.contentScore,
+    eventScore: article.eventScore,
+    relevance: article.relevance,
+    isAd: article.isAd,
+    adProbability: article.adProbability,
+  });
   await db.$transaction(async (tx) => {
     await tx.article.update({
       where: { id: articleId },
       data: {
+        ...siteValueFields,
         eventSubjects: JSON.stringify(identity.subjects),
         eventAction: identity.action,
         eventObject: identity.object,

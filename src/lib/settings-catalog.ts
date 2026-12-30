@@ -28,6 +28,8 @@ export const SETTING_KEYS = {
   PUBLIC_MIN_SCORE: 'public_min_score',
   PUBLIC_MIN_RELEVANCE: 'public_min_relevance',
   PUBLIC_HIDE_ADS: 'public_hide_ads',
+  SITE_VALUE_AUTO_PUSH_ENABLED: 'site_value_auto_push_enabled',
+  SITE_VALUE_ACTIVATED_AT: 'site_value_activated_at',
   AUTO_CRAWL_ENABLED: 'auto_crawl_enabled',
   CRAWL_INTERVAL_MIN: 'crawl_interval_min',
   CRAWL_QUIET_START: 'crawl_quiet_start',
@@ -147,6 +149,8 @@ const definitions: SettingDefinition[] = [
   { key: SETTING_KEYS.PUBLIC_MIN_SCORE, defaultValue: '70', schema: intRange(0, 100, '公开最低评分'), sensitive: false, exportable: true, frontend: true, seed: true },
   { key: SETTING_KEYS.PUBLIC_MIN_RELEVANCE, defaultValue: '50', schema: intRange(0, 100, '公开最低相关度'), sensitive: false, exportable: true, frontend: true, seed: true },
   { key: SETTING_KEYS.PUBLIC_HIDE_ADS, defaultValue: 'true', schema: z.enum(['true', 'false']), sensitive: false, exportable: true, frontend: true, seed: true },
+  { key: SETTING_KEYS.SITE_VALUE_AUTO_PUSH_ENABLED, defaultValue: 'false', schema: z.enum(['true', 'false']), sensitive: false, exportable: true, frontend: true, seed: true },
+  { key: SETTING_KEYS.SITE_VALUE_ACTIVATED_AT, defaultValue: '', schema: text, sensitive: false, exportable: false, frontend: false, seed: false },
   { key: SETTING_KEYS.AUTO_CRAWL_ENABLED, defaultValue: 'false', schema: z.enum(['true', 'false']), sensitive: false, exportable: true, frontend: true, seed: false },
   { key: SETTING_KEYS.CRAWL_INTERVAL_MIN, defaultValue: '120', schema: intRange(5, 10080, '爬取间隔（分钟）'), sensitive: false, exportable: true, frontend: true, seed: true },
   { key: SETTING_KEYS.CRAWL_QUIET_START, defaultValue: DEFAULT_QUIET_START, schema: pushTimeSchema, sensitive: false, exportable: true, frontend: true, seed: true },
@@ -200,6 +204,7 @@ const SCHEDULER_RUNTIME_KEYS = new Set<string>([
   SETTING_KEYS.SCHEDULER_LAST_CRAWL_AT,
   SETTING_KEYS.SCHEDULER_LAST_PUSH_DATE,
   SETTING_KEYS.SCHEDULER_PUSH_JOB,
+  SETTING_KEYS.SITE_VALUE_ACTIVATED_AT,
 ]);
 
 /** 允许通过 API 写入的配置键。排除纯运行态键（scheduler 状态）。 */

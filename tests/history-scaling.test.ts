@@ -241,6 +241,23 @@ describe('历史规模架构边界（真实 SQLite）', () => {
         AND j1.id IS NOT NULL AND j1.deletedAt IS NULL AND j0.id IS NOT NULL
         AND (events.nextPushRetryAt IS NULL OR events.nextPushRetryAt <= ?) LIMIT ? OFFSET ?`;
     const pushParams = [5, 75, 70, 75, 70, nowMs, 1, 0];
+    const sitePushSql = `SELECT events.id FROM events INDEXED BY events_site_value_queue_idx
+      LEFT JOIN articles AS j0 ON j0.id = events.representativeArticleId
+      LEFT JOIN sources AS j1 ON j1.id = j0.sourceId
+      WHERE events.pushedAt IS NULL AND events.pushBlockedReason = '' AND events.pushRetryCount < ?
+        AND events.status = 'active' AND events.clusterReviewStatus = 'confirmed'
+        AND events.publicStatus = 'published' AND events.publicPublishedAt IS NOT NULL
+        AND events.publicPublishedAt >= ? AND events.createdAt >= ?
+        AND events.pushRepEligible = 1 AND events.siteValueRecommend = 1 AND events.siteValueAutoRecommend = 1
+        AND j0.id IS NOT NULL AND j0.publicStatus = 'published' AND j0.relevance >= ?
+        AND j0.isAd = 0 AND (j0.adProbability IS NULL OR j0.adProbability < 50)
+        AND j0.aiStatus = 'done' AND j0.clusterStatus = 'clustered'
+        AND j0.aiConfidence IS NOT NULL AND j0.aiConfidence >= ?
+        AND j0.siteValueRecommend = 1 AND j0.siteValueAutoRecommend = 1 AND j0.siteValueVersion = ?
+        AND (j0.technicalIgnoredAt IS NULL OR (j0.technicalIgnoredStages <> '' AND NOT j0.technicalIgnoredStages LIKE '%|push|%'))
+        AND j1.id IS NOT NULL AND j1.publicEnabled = 1 AND j1.deletedAt IS NULL
+        AND (events.nextPushRetryAt IS NULL OR events.nextPushRetryAt <= ?) LIMIT ? OFFSET ?`;
+    const sitePushParams = [5, nowMs - 14 * 86_400_000, nowMs - 14 * 86_400_000, 70, 70, 'site-value-v4', nowMs, 1, 0];
     const titleNullSql = `SELECT articles.id, articles.title, articles.createdAt
       FROM articles INDEXED BY articles_publishedAt_createdAt_id_idx
       WHERE articles.id <> ? AND articles.aiStatus = ? AND articles.clusterStatus IN (?,?) AND articles.eventId IS NOT NULL
@@ -292,6 +309,9 @@ describe('历史规模架构边界（真实 SQLite）', () => {
     const assertPlans = async () => {
       expect(await planFor(repairSql, repairParams)).toContain('articles_fetchStatus_createdAt_id_idx');
       expect(await planFor(pushSql, pushParams)).toContain('events_push_queue_idx');
+      const sitePushPlan = await planFor(sitePushSql, sitePushParams);
+      expect(sitePushPlan).toContain('events_site_value_queue_idx');
+      expect(sitePushPlan).not.toContain('SCAN events USING INDEX');
       const titleNullPlan = await planFor(titleNullSql, titleNullParams);
       expect(titleNullPlan).toContain('SEARCH articles USING INDEX articles_publishedAt_createdAt_id_idx');
       expect(titleNullPlan).not.toContain('SCAN articles USING INDEX');
@@ -315,6 +335,14 @@ describe('历史规模架构边界（真实 SQLite）', () => {
       expect(await countPushableEvents(pushSettings)).toBe(0);
       expect(await hasDuePushableEvent(pushSettings)).toBe(false);
       expect(await findPushableEventBatch(pushSettings)).toEqual([]);
+      const siteOnSettings = {
+        ...pushSettings,
+        siteValueAutoPushEnabled: true,
+        siteValueActivatedAt: nowMs - 14 * 86_400_000,
+      };
+      expect(await countPushableEvents(siteOnSettings)).toBe(0);
+      expect(await hasDuePushableEvent(siteOnSettings)).toBe(false);
+      expect(await findPushableEventBatch(siteOnSettings)).toEqual([]);
       expect(await resolveRecentPushedEventIds(new Date(nowMs - 14 * 86_400_000), 'exclude')).toEqual([]);
     };
 

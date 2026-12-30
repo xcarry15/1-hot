@@ -31,7 +31,7 @@ describe('settings catalog', () => {
       expect(definition).toBeDefined();
       expect(definition!.schema.safeParse(definition!.defaultValue).success).toBe(true);
     }
-    for (const key of ['scheduler_last_crawl_at', 'scheduler_last_push_date', 'scheduler_push_job']) {
+    for (const key of ['scheduler_last_crawl_at', 'scheduler_last_push_date', 'scheduler_push_job', 'site_value_activated_at']) {
       expect(WRITABLE_SETTING_KEYS).not.toContain(key);
       expect(EXPORTABLE_SETTING_KEYS).not.toContain(key);
     }
