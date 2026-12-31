@@ -2,6 +2,8 @@ import type { MetadataRoute } from 'next'
 import { listPublicArticleIds } from '@/lib/public-article-service'
 import { getPublicSiteUrl } from '@/lib/public-site'
 
+export const dynamic = 'force-dynamic'
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl = getPublicSiteUrl()
   const articles = await listPublicArticleIds()
