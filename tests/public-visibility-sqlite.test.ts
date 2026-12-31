@@ -14,9 +14,6 @@ const SITE = 'https://seo.example.test';
 let db: PrismaClient;
 let listPublicArticles: typeof import('@/lib/public-article-service').listPublicArticles;
 let getPublicArticleDetail: typeof import('@/lib/public-article-service').getPublicArticleDetail;
-let getPublicArchivePage: typeof import('@/lib/public-archive-service').getPublicArchivePage;
-let listPublicArchiveCategories: typeof import('@/lib/public-archive-service').listPublicArchiveCategories;
-let listPublicSitemapArticles: typeof import('@/lib/public-archive-service').listPublicSitemapArticles;
 let getRelatedArticlesFor: typeof import('@/lib/article-related-service').getRelatedArticlesFor;
 let buildPublicFeedIdsSql: typeof import('@/lib/public-article-service').buildPublicFeedIdsSql;
 let sitemap: typeof import('@/app/sitemap')['default'];
@@ -127,7 +124,6 @@ beforeAll(async () => {
   vi.stubEnv('NEXT_PUBLIC_SITE_URL', SITE);
   ({ db } = await import('@/lib/db'));
   ({ listPublicArticles, getPublicArticleDetail, buildPublicFeedIdsSql } = await import('@/lib/public-article-service'));
-  ({ getPublicArchivePage, listPublicArchiveCategories, listPublicSitemapArticles } = await import('@/lib/public-archive-service'));
   ({ getRelatedArticlesFor } = await import('@/lib/article-related-service'));
   sitemap = (await import('@/app/sitemap')).default;
 
@@ -195,27 +191,12 @@ afterAll(async () => {
 });
 
 describe('公开站统一门禁（真实 SQLite）', () => {
-  it('列表、归档、分类和 sitemap 排除隐藏/草稿/撤回/公私不一致并保留无效分类隔离', async () => {
+  it('列表和 sitemap 排除隐藏/草稿/撤回/公私不一致', async () => {
     const expectedIds = ['e-public', 'e-brand-public', 'e-public-invalid-category'];
     const feed = await listPublicArticles();
     expect(feed.groups.flatMap((group) => group.items.map((item) => item.id)).sort()).toEqual([...expectedIds].sort());
     expect(feed.total).toBe(3);
 
-    const archive = await getPublicArchivePage({ page: 1 });
-    expect(archive.items.map((item) => item.id).sort()).toEqual([...expectedIds].sort());
-    expect(archive.items.some((item) => item.title.includes('隐藏') || item.title.includes('草稿') || item.title.includes('撤回'))).toBe(false);
-
-    const categories = await listPublicArchiveCategories();
-    expect(categories).toHaveLength(2);
-    expect(categories).toEqual(expect.arrayContaining([
-      { name: '餐饮', count: 1 },
-      { name: '零售', count: 1 },
-    ]));
-    const invalidCategoryPage = await getPublicArchivePage({ page: 1, category: '餐饮/饮品' });
-    expect(invalidCategoryPage.items).toEqual([]);
-
-    const sitemapArticles = await listPublicSitemapArticles();
-    expect(sitemapArticles.map((item) => item.id).sort()).toEqual([...expectedIds].sort());
     const entries = await sitemap();
     const urls = entries.map((entry) => entry.url);
     for (const id of expectedIds) expect(urls).toContain(`${SITE}/news/${id}`);
@@ -226,7 +207,6 @@ describe('公开站统一门禁（真实 SQLite）', () => {
     ]) {
       expect(urls, `${id} 不应进入 sitemap`).not.toContain(`${SITE}/news/${id}`);
     }
-    expect(urls).not.toContain(`${SITE}/news/category/${encodeURIComponent('餐饮/饮品')}`);
     expect(await getPublicArticleDetail('e-brand-hidden-override')).toBeNull();
     expect(await getPublicArticleDetail('e-brand-draft')).toBeNull();
     expect(await getPublicArticleDetail('e-brand-article-unpublished')).toBeNull();

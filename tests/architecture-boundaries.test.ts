@@ -233,10 +233,6 @@ describe('repository architecture boundaries', () => {
     const entries = [
       path.join(SRC, 'app', 'page.tsx'),
       path.join(SRC, 'app', 'news', '[id]', 'page.tsx'),
-      path.join(SRC, 'app', 'news', 'page.tsx'),
-      path.join(SRC, 'app', 'news', 'page', '[page]', 'page.tsx'),
-      path.join(SRC, 'app', 'news', 'category', '[category]', 'page.tsx'),
-      path.join(SRC, 'app', 'news', 'category', '[category]', 'page', '[page]', 'page.tsx'),
       path.join(SRC, 'app', 'tools', 'page.tsx'),
       path.join(SRC, 'app', 'about', 'page.tsx'),
     ];

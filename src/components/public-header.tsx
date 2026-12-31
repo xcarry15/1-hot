@@ -5,11 +5,10 @@ import PublicReadingProgress from '@/components/public-reading-progress'
 import { PUBLIC_SITE_NAME, PUBLIC_SITE_TAGLINE } from '@/lib/public-brand'
 import logo from '@/pic/Logo/icon-192x192.png'
 
-export type PublicNavKey = 'articles' | 'archive' | 'tools' | 'about'
+export type PublicNavKey = 'articles' | 'tools' | 'about'
 
 const PUBLIC_NAV_ITEMS: Array<{ key: PublicNavKey; label: string; href: string }> = [
   { key: 'articles', label: '资讯', href: '/' },
-  { key: 'archive', label: '归档', href: '/news' },
   { key: 'tools', label: '工具', href: '/tools' },
   { key: 'about', label: '关于', href: '/about' },
 ]
@@ -47,7 +46,7 @@ export default function PublicHeader({ active, readingProgress = false }: Props)
           </div>
         </Link>
 
-        <nav className="hidden w-[232px] grid-cols-4 items-center gap-1 md:grid md:justify-self-center" aria-label="公开导航">
+        <nav className="hidden w-[174px] grid-cols-3 items-center gap-1 md:grid md:justify-self-center" aria-label="公开导航">
           {renderNavItems()}
         </nav>
 
