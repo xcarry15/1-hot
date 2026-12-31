@@ -11,12 +11,119 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  classify:
+    name: Classify changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      docs_only: ${{ steps.changes.outputs.docs_only }}
+      deployable: ${{ steps.changes.outputs.deployable }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Classify changes
+        id: changes
+        shell: bash
+        env:
+          EVENT_BEFORE: ${{ github.event.before }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          FORCED: ${{ github.event.forced }}
+          DOC_WHITELIST: |
+            AGENTS.md
+            CHANGELOG.md
+            README.md
+            docs/admin-ui-refactor-2026-12-29.md
+            docs/code-quality-audit.md
+            docs/health-audit-2026-12-29.md
+            docs/history-scaling-2026-12-30.md
+            docs/remediation-2026-12-27.md
+            docs/research/visit-analytics-references.md
+            docs/site-value-standard-2026-12-30.md
+            docs/信息源调研-2026-11.md
+        run: |
+          python3 -I - <<'PY'
+          import os, re, subprocess
+
+          def git(*args):
+              return subprocess.run(["git", *args], capture_output=True)
+
+          def emit(docs_only, deployable, reason, count=0):
+              text = f"docs_only={'true' if docs_only else 'false'}\ndeployable={'true' if deployable else 'false'}\nclassification={reason}\n"
+              open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8").write(text)
+              print(f"[changes] {text.strip().replace(chr(10), ' ')} files={count}")
+
+          def main():
+              env = os.environ
+              event = env.get("GITHUB_EVENT_NAME", "")
+              target = env.get("GITHUB_SHA", "").strip()
+              base_source = env.get("EVENT_BEFORE", "") if event == "push" else env.get("PR_BASE_SHA", "")
+              allowed = {line for line in env.get("DOC_WHITELIST", "").splitlines() if line}
+              head = git("rev-parse", "HEAD").stdout.decode("utf-8", "replace").strip()
+              forced = env.get("FORCED", "").lower() in ("true", "1")
+
+              def fail(reason, count=0):
+                  emit(False, False, reason, count)
+
+              if event not in ("push", "pull_request") or forced:
+                  return fail("manual_or_forced")
+              if head != target or not re.fullmatch(r"[0-9a-f]{40}", target):
+                  return fail("head_mismatch")
+              base = base_source.strip()
+              if base in ("", "0" * 40, head) or not re.fullmatch(r"[0-9a-f]{40}", base):
+                  return fail("baseline_unavailable")
+              if git("cat-file", "-e", base + "^{commit}").returncode or git("cat-file", "-e", head + "^{commit}").returncode:
+                  return fail("baseline_unavailable")
+              if git("merge-base", "--is-ancestor", base, head).returncode:
+                  return fail("baseline_not_ancestor")
+              diff = git("diff", "--no-renames", "--ignore-submodules=none", "--raw", "-z", base, head, "--")
+              if diff.returncode:
+                  return fail("diff_failed")
+              records = diff.stdout.split(b"\0")
+              if records and records[-1] == b"":
+                  records.pop()
+              if not records or len(records) % 2:
+                  return fail("diff_failed")
+              regular = {"100644", "100755"}
+              docs_ok = True
+              deployable = False
+              total = len(records) // 2
+              for i in range(0, len(records), 2):
+                  meta = records[i].decode("ascii", "replace").split()
+                  path = records[i + 1].decode("utf-8", "surrogateescape")
+                  if len(meta) != 5:
+                      return fail("unexpected_diff_meta", total)
+                  old_mode, new_mode, status = meta[0].lstrip(":"), meta[1], meta[4]
+                  regular_change = (
+                      (status == "A" and old_mode == "000000" and new_mode in regular)
+                      or (status == "D" and new_mode == "000000" and old_mode in regular)
+                      or (status == "M" and old_mode in regular and new_mode in regular)
+                  )
+                  if not regular_change:
+                      return fail("non_regular_change", total)
+                  if path not in allowed:
+                      docs_ok = False
+                      if not path.endswith(".md") and not path.startswith(".github/"):
+                          deployable = True
+              if docs_ok:
+                  return emit(True, False, "doc_only_whitelist", total)
+              return emit(False, deployable, "non_whitelisted_change", total)
+
+          main()
+          PY
+      - name: Docs-only notice
+        if: steps.changes.outputs.docs_only == 'true'
+        run: echo "轻量路径：仅纯说明文档变更，跳过三个检查且不触发自动部署。"
+
   quality:
     name: Lint, typecheck, unit tests
+    needs: classify
+    if: needs.classify.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -25,6 +132,8 @@ jobs:
       NEXT_PUBLIC_SITE_URL: https://hot.kfxz.cn
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v5
         with:
           node-version-file: .nvmrc
@@ -40,12 +149,16 @@ jobs:
 
   migrations:
     name: Migration smoke
+    needs: classify
+    if: needs.classify.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
       DATABASE_URL: file:../db/ci-migrations.db
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v5
         with:
           node-version-file: .nvmrc
@@ -57,6 +170,8 @@ jobs:
 
   build:
     name: Production build
+    needs: classify
+    if: needs.classify.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -66,6 +181,8 @@ jobs:
       NEXT_PUBLIC_SITE_URL: https://hot.kfxz.cn
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v5
         with:
           node-version-file: .nvmrc
@@ -81,7 +198,7 @@ jobs:
 
   deploy:
     name: Deploy production
-    needs: [quality, migrations, build]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    needs: [classify, quality, migrations, build]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master' && needs.classify.outputs.deployable == 'true' && needs.quality.result == 'success' && needs.migrations.result == 'success' && needs.build.result == 'success'
     uses: ./.github/workflows/deploy.yml
     secrets: inherit

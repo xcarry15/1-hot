@@ -27,6 +27,14 @@ SERVICE_WAS_RUNNING=0
 SERVICE_WAS_STOPPED=0
 DATABASE_ROLLBACK_AVAILABLE=0
 DEPLOY_SUCCEEDED=0
+DEPLOY_TIMING_LAST=$SECONDS
+
+deploy_timing() {
+  local name="$1"
+  local now=$SECONDS
+  echo "[deploy] timing ${name}: $((now - DEPLOY_TIMING_LAST))s"
+  DEPLOY_TIMING_LAST=$now
+}
 
 restore_current_link() {
   local rollback_link="$APP_DIR/.current-rollback.$$"
@@ -229,10 +237,12 @@ BUILD_DB_DIR="$RELEASE_STAGING_DIR/.build-db"
 mkdir -p -- "$BUILD_DB_DIR"
 link_release_state "$RELEASE_STAGING_DIR" "$STATE_ENV" "$BUILD_DB_DIR"
 cd "$RELEASE_STAGING_DIR"
+DEPLOY_TIMING_LAST=$SECONDS
 echo "[deploy] installing release dependencies: $RELEASE_ID"
 bash scripts/install-dependencies.sh
 echo "[deploy] generating Prisma Client"
 npm run db:generate
+deploy_timing "remote_dependencies"
 echo "[deploy] preparing isolated build database"
 npm run db:migrate:deploy
 npm run db:seed
@@ -242,6 +252,7 @@ rm -f -- "$RELEASE_STAGING_DIR/db"
 rm -rf -- "$BUILD_DB_DIR"
 BUILD_DB_DIR=""
 link_release_state "$RELEASE_STAGING_DIR" "$STATE_ENV" "$STATE_DB_DIR"
+deploy_timing "build"
 
 # 仅在本次成功创建版本目录后允许退出清理删除它。
 mv -Tn -- "$RELEASE_STAGING_DIR" "$RELEASE_TARGET"
@@ -327,16 +338,17 @@ if [[ "$RESET_PRODUCTION" == "YES" ]]; then
   npm run db:seed
 fi
 
+deploy_timing "production_prepare"
 CURRENT_LINK_TEMP="$APP_DIR/.current-$RELEASE_ID.$$"
 echo "[deploy] switching current release atomically"
 rm -f -- "$CURRENT_LINK_TEMP"
 ln -s -- "$RELEASE_DIR" "$CURRENT_LINK_TEMP"
 mv -Tf -- "$CURRENT_LINK_TEMP" "$CURRENT_LINK"
 CURRENT_LINK_CHANGED=1
-
-restart_service
+deploy_timing "switch"
 
 echo "[deploy] restarting PM2 and checking health"
+restart_service
 if ! wait_for_health; then
   echo "[deploy] health check did not stabilize; restarting PM2 once before rollback"
   restart_service
@@ -347,6 +359,7 @@ PUBLIC_CSS_PATH="$(printf '%s' "$PUBLIC_HTML" | sed -n 's/.*href="\([^\"]*\.css\
 [[ -n "$PUBLIC_CSS_PATH" ]] || { echo "Deployment check failed: no Next.js CSS asset found in public HTML." >&2; exit 1; }
 curl --fail --silent --show-error --retry 10 --retry-delay 3 "${SITE_URL%/}${PUBLIC_CSS_PATH}" >/dev/null
 
+deploy_timing "health"
 DEPLOY_SUCCEEDED=1
 prune_releases
 echo "Deployment completed: $SITE_URL"

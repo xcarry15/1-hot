@@ -291,6 +291,11 @@ npm run db:cleanup-logs
 
 选址价值评估、影子/显式启用推送策略与历史回测口径见 [`docs/site-value-standard-2026-12-30.md`](docs/site-value-standard-2026-12-30.md)。
 
+## GitHub Actions
+
+- `.github/workflows/ci.yml`（master push、PR、手动）：分类任务 `fetch-depth: 0`；三个并行检查（quality 单 worker 串行单测 `npm test -- --maxWorkers=1`、migrations、build/E2E）与生产构建。纯白名单文档跳过三项检查且不部署；未列明文档、仅 CI 配置变化或未知基线运行完整检查但不自动部署。
+- 自动部署仅在 master push、分类 `deployable=true` 且三项检查全部成功后进入 `deploy.yml`；`production` 并发组锁位于部署 Job 且不取消运行中部署。部署前校验检出 HEAD 等于目标，按固定远端完整校验当前 master 与祖先关系（拒绝浅历史/旧 SHA；自动仅允许其后为真实白名单内说明文档提交，未列明文档、代码与非普通文件均拒绝；手动必须最新且保留 `CI-PASSED`/重置确认）。不泄露 token；部署保留上传及远程依赖、构建、生产准备、切换、健康分段计时。
+
 ## 部署
 
 完整操作见 [`bat/部署和更新方法.txt`](bat/部署和更新方法.txt)，Nginx 模板见 [`bat/本项目的nginx.txt`](bat/本项目的nginx.txt)。生产初始化脚本是 [`scripts/init-production.sh`](scripts/init-production.sh)，日常发布脚本是 [`scripts/deploy-production.sh`](scripts/deploy-production.sh)；两者依赖 PM2、SQLite 和反向代理环境。初始化脚本会重建生产依赖和数据库，执行前必须确认备份与数据范围。
@@ -298,10 +303,10 @@ npm run db:cleanup-logs
 当前仓库包含 GitHub Actions workflow，日常发布路径为：
 
 ```text
-推送或合并 master → CI → CI 成功 → Deploy production → 健康检查并核对线上 Git revision
+推送/合并 master（确认发生非文档业务变更）→ CI 分类 → 质量检查/迁移冒烟/生产构建与 E2E 全部成功 → Deploy production → 健康检查并核对线上 Git revision
 ```
 
-`Deploy production` 作为 CI 的复用 Job，仅在质量检查、迁移冒烟、生产构建和 E2E 全部成功后执行；也可从 GitHub Actions 手动运行。部署所需的 `DEPLOY_HOST`、`DEPLOY_USER`、`DEPLOY_SSH_KEY`、`DEPLOY_KNOWN_HOSTS` 及可选的 `DEPLOY_PORT` 应配置在 `production` Environment 的 Secrets/Variables 中；`DEPLOY_KNOWN_HOSTS` 必须是经线下核验的目标主机 known_hosts 条目，工作流不会运行时扫描或接受新主机密钥。
+纯白名单说明文档提交只走分类轻量路径，不运行三项检查且不自动部署；未列明文档、仅 CI 配置变化或未知基线运行完整检查但不自动部署。`Deploy production` 作为 CI 的复用 Job，仅在 push master、分类 `deployable=true` 且三项检查全部成功后执行；部署前校验 HEAD 等于目标、当前 master 与祖先关系（拒绝浅历史与旧 SHA，自动仅允许目标之后为白名单内说明文档提交），`production` Job 锁串行且不取消进行中部署。也可从 GitHub Actions 手动运行，手动路径必须指向最新 master、保留 `CI-PASSED`/重置确认，并以 `npm test -- --maxWorkers=1` 重跑现有 CI 门禁；`reset_production` 仅接受 `no`（空确认）或 `yes`（确认 `RESET-PRODUCTION-DATA`），远端只接收校验后的常量，不接受自由文本拼接。部署凭据仅注入校验、SSH 配置和上传激活等实际需要步骤，手动安装、单测与构建步骤不接触部署密钥。部署所需的 `DEPLOY_HOST`、`DEPLOY_USER`、`DEPLOY_SSH_KEY`、`DEPLOY_KNOWN_HOSTS` 及可选的 `DEPLOY_PORT` 应配置在 `production` Environment 的 Secrets/Variables 中；`DEPLOY_KNOWN_HOSTS` 必须是经线下核验的目标主机 known_hosts 条目，工作流不会运行时扫描或接受新主机密钥。
 
 GitHub Actions 使用 rsync 以 current 为基准增量上传筛选后的文件，在独立目录核对 SHA-256 清单和提交号，再于服务器重建发布包。首次发布无基准时完整传输。发布脚本会在版本化 release 目录安装依赖，并把 `db` 暂时指向 release 内的空数据库目录，执行 migration 与 seed 后构建；构建完成后移除临时库，再链接共享生产数据库。随后校验生产 migration 历史兼容性（允许当前发布包中的待执行 migration，拒绝未知或未完成记录）、停止 PM2、备份 SQLite、应用 migration，最后原子切换 `current` 软链、启动单实例并检查包含 SQLite 可访问性的健康接口与 CSS 资源。GitHub Actions 随部署包写入目标 Git revision，并在外部健康检查后核对线上 revision。旧 release 默认保留 5 个，普通部署与生产重置在备份完成后失败都会尝试恢复数据库和旧版本。回滚会先停止 PM2，校验同目录临时副本再原子替换主库。停服、恢复数据库或切换旧版本失败时不再尝试启动服务，保留发布目录与备份供人工处理。
 

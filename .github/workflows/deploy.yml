@@ -26,33 +26,25 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: production
-  cancel-in-progress: false
-
 jobs:
   deploy:
+    concurrency:
+      group: production
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     # 手动触发会内联复跑 CI 关键门禁，放宽超时；workflow_call 路径不受影响。
     timeout-minutes: 60
     environment:
       name: production
       url: https://hot.kfxz.cn
-    env:
-      DEPLOY_HOST: ${{ vars.DEPLOY_HOST || secrets.DEPLOY_HOST }}
-      DEPLOY_PORT: ${{ vars.DEPLOY_PORT || secrets.DEPLOY_PORT }}
-      DEPLOY_USER: ${{ vars.DEPLOY_USER || secrets.DEPLOY_USER }}
-      DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
-      DEPLOY_KNOWN_HOSTS: ${{ vars.DEPLOY_KNOWN_HOSTS || secrets.DEPLOY_KNOWN_HOSTS }}
-      APP_NAME: hot
-      APP_DIR: /www/wwwroot/hot.kfxz.cn
-      # 用 env 传递自由文本输入，避免把 inputs 直接插值进 shell 脚本。
-      RESET_PRODUCTION_CONFIRM: ${{ inputs.reset_production_confirm }}
-      CI_GATE_CONFIRM: ${{ inputs.ci_gate_confirm }}
-      RESET_PRODUCTION_INPUT: ${{ inputs.reset_production }}
     steps:
       - name: Validate deployment secrets
         shell: bash
+        env:
+          DEPLOY_HOST: ${{ vars.DEPLOY_HOST || secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ vars.DEPLOY_USER || secrets.DEPLOY_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ vars.DEPLOY_KNOWN_HOSTS || secrets.DEPLOY_KNOWN_HOSTS }}
         run: |
           set -euo pipefail
           test -n "$DEPLOY_HOST"
@@ -61,8 +53,14 @@ jobs:
           test -n "$DEPLOY_KNOWN_HOSTS"
 
       - name: Guard manual workflow_dispatch
+        id: guard
         if: github.event_name == 'workflow_dispatch'
         shell: bash
+        env:
+          # 手动输入仅在守卫步骤出现，不进入安装、单测、构建或远端命令拼接。
+          CI_GATE_CONFIRM: ${{ inputs.ci_gate_confirm }}
+          RESET_PRODUCTION_INPUT: ${{ inputs.reset_production }}
+          RESET_PRODUCTION_CONFIRM: ${{ inputs.reset_production_confirm }}
         run: |
           set -euo pipefail
           # 手动部署只允许 master 分支的最新提交，拒绝任意 ref / tag / 旧 commit，
@@ -75,8 +73,72 @@ jobs:
             echo "Set ci_gate_confirm=CI-PASSED to confirm this revision passed CI gates." >&2
             exit 1
           fi
-          if [[ "$RESET_PRODUCTION_INPUT" == "yes" && "$RESET_PRODUCTION_CONFIRM" != "RESET-PRODUCTION-DATA" ]]; then
-            echo "reset_production=yes requires reset_production_confirm=RESET-PRODUCTION-DATA." >&2
+          case "$RESET_PRODUCTION_INPUT" in
+            no)
+              if [[ -n "$RESET_PRODUCTION_CONFIRM" ]]; then
+                echo "reset_production=no requires an empty reset_production_confirm." >&2
+                exit 1
+              fi
+              printf 'reset_mode=no\nreset_confirm=\n' >> "$GITHUB_OUTPUT"
+              ;;
+            yes)
+              if [[ "$RESET_PRODUCTION_CONFIRM" != "RESET-PRODUCTION-DATA" ]]; then
+                echo "reset_production=yes requires reset_production_confirm=RESET-PRODUCTION-DATA." >&2
+                exit 1
+              fi
+              printf 'reset_mode=yes\nreset_confirm=RESET-PRODUCTION-DATA\n' >> "$GITHUB_OUTPUT"
+              ;;
+            *)
+              echo "reset_production must be exactly no or yes." >&2
+              exit 1
+              ;;
+          esac
+
+      - name: Resolve deployment parameters
+        id: params
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          GUARDED_RESET_MODE: ${{ steps.guard.outputs.reset_mode }}
+          GUARDED_RESET_CONFIRM: ${{ steps.guard.outputs.reset_confirm }}
+        run: |
+          set -euo pipefail
+          # 远端只接收经严格映射的常量；自动路径固定为 no 与空确认。
+          case "$EVENT_NAME" in
+            workflow_dispatch)
+              case "${GUARDED_RESET_MODE:-}:${GUARDED_RESET_CONFIRM:-}" in
+                yes:RESET-PRODUCTION-DATA|no:)
+                  printf 'reset_mode=%s\nreset_confirm=%s\n' "${GUARDED_RESET_MODE:-}" "${GUARDED_RESET_CONFIRM:-}" >> "$GITHUB_OUTPUT"
+                  ;;
+                *)
+                  echo "Missing or invalid guarded reset parameters." >&2
+                  exit 1
+                  ;;
+              esac
+              ;;
+            push)
+              if [[ -n "${GUARDED_RESET_MODE:-}" || -n "${GUARDED_RESET_CONFIRM:-}" ]]; then
+                echo "Unexpected manual reset parameters on automatic deployment." >&2
+                exit 1
+              fi
+              printf 'reset_mode=no\nreset_confirm=\n' >> "$GITHUB_OUTPUT"
+              ;;
+            *)
+              echo "Unsupported deployment event: $EVENT_NAME" >&2
+              exit 1
+              ;;
+          esac
+
+      - name: Verify manual target is current master
+        if: github.event_name == 'workflow_dispatch'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          latest="$(gh api "repos/${GITHUB_REPOSITORY}/commits/master" --jq .sha)"
+          if [[ ! "$latest" =~ ^[0-9a-f]{40}$ || "$latest" != "$GITHUB_SHA" ]]; then
+            echo "Manual deploy target is not current master; aborting." >&2
             exit 1
           fi
 
@@ -84,6 +146,8 @@ jobs:
         uses: actions/checkout@v5
         with:
           ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
 
       - name: Setup Node.js for manual CI gates
         if: github.event_name == 'workflow_dispatch'
@@ -112,7 +176,7 @@ jobs:
           set -euo pipefail
           npm run lint
           npm run typecheck
-          npm test
+          npm test -- --maxWorkers=1
 
       - name: Migration smoke for manual dispatch
         if: github.event_name == 'workflow_dispatch'
@@ -137,11 +201,105 @@ jobs:
           npm run db:seed
           npm run build
 
-      - name: Configure SSH
+      - name: Verify target is current master or docs-only descendant
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
           set -euo pipefail
-          DEPLOY_PORT="${DEPLOY_PORT:-22}"
+          remote_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git"
+          auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          GIT_CONFIG_COUNT=1 \
+          GIT_CONFIG_KEY_0="http.https://github.com/.extraheader" \
+          GIT_CONFIG_VALUE_0="AUTHORIZATION: basic ${auth}" \
+            git fetch --no-tags "$remote_url" +refs/heads/master:refs/remotes/ci/master >/dev/null 2>&1
+          latest="$(git rev-parse refs/remotes/ci/master)"
+          if [[ ! "$latest" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "Unable to resolve current master revision; aborting deploy." >&2
+            exit 1
+          fi
+          mode=auto
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            mode=manual
+          fi
+          python3 -I - "$GITHUB_SHA" "$latest" "$mode" <<'PY'
+          import re, subprocess, sys
+
+          MANUAL = len(sys.argv) > 3 and sys.argv[3] == "manual"
+          TARGET, LATEST = sys.argv[1], sys.argv[2]
+          ALLOWED_DOCS = frozenset({
+              'AGENTS.md',
+              'CHANGELOG.md',
+              'README.md',
+              'docs/admin-ui-refactor-2026-12-29.md',
+              'docs/code-quality-audit.md',
+              'docs/health-audit-2026-12-29.md',
+              'docs/history-scaling-2026-12-30.md',
+              'docs/remediation-2026-12-27.md',
+              'docs/research/visit-analytics-references.md',
+              'docs/site-value-standard-2026-12-30.md',
+              'docs/信息源调研-2026-11.md',
+          })
+
+          def git(*args):
+              return subprocess.run(["git", *args], capture_output=True)
+
+          def fail(message):
+              print(message, file=sys.stderr)
+              raise SystemExit(1)
+
+          if not (re.fullmatch(r"[0-9a-f]{40}", TARGET) and re.fullmatch(r"[0-9a-f]{40}", LATEST)):
+              fail("invalid deploy target or master revision")
+          head = git("rev-parse", "HEAD").stdout.decode("utf-8", "replace").strip()
+          if head != TARGET:
+              fail("checked out revision does not match deploy target")
+          if git("rev-parse", "--is-shallow-repository").stdout.strip() != b"false":
+              fail("repository history is shallow")
+          if TARGET == LATEST:
+              raise SystemExit(0)
+          if MANUAL:
+              fail("manual deploy target is not latest master")
+          for sha in (TARGET, LATEST):
+              if git("cat-file", "-e", sha + "^{commit}").returncode:
+                  fail("deploy target or master commit unavailable")
+          if git("merge-base", "--is-ancestor", TARGET, LATEST).returncode:
+              fail("deploy target is not an ancestor of current master")
+          diff = git("diff", "--no-renames", "--ignore-submodules=none", "--raw", "-z", TARGET, LATEST, "--")
+          if diff.returncode:
+              fail("cannot inspect latest master changes")
+          records = diff.stdout.split(b"\0")
+          if records and records[-1] == b"":
+              records.pop()
+          if not records or len(records) % 2:
+              fail("cannot inspect latest master changes")
+          regular = {"100644", "100755"}
+          for i in range(0, len(records), 2):
+              meta = records[i].decode("ascii", "replace").split()
+              path = records[i + 1].decode("utf-8", "surrogateescape")
+              if len(meta) != 5:
+                  fail("unexpected diff metadata")
+              old_mode, new_mode, status = meta[0].lstrip(":"), meta[1], meta[4]
+              regular_change = (
+                  (status == "A" and old_mode == "000000" and new_mode in regular)
+                  or (status == "D" and new_mode == "000000" and old_mode in regular)
+                  or (status == "M" and old_mode in regular and new_mode in regular)
+              )
+              if not regular_change:
+                  fail("latest master changes include non-regular file")
+              if path not in ALLOWED_DOCS:
+                  fail("latest master contains non-whitelisted changes")
+          print("Deployment target is current master or only followed by whitelisted documentation commits.")
+          PY
+          echo "Deploy target $GITHUB_SHA is current master or only followed by documentation commits."
+
+      - name: Configure SSH
+        shell: bash
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ vars.DEPLOY_KNOWN_HOSTS || secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
           install -m 700 -d ~/.ssh
           printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/id_ed25519
           chmod 600 ~/.ssh/id_ed25519
@@ -174,10 +332,29 @@ jobs:
 
       - name: Upload and activate release
         shell: bash
+        env:
+          DEPLOY_HOST: ${{ vars.DEPLOY_HOST || secrets.DEPLOY_HOST }}
+          DEPLOY_PORT: ${{ vars.DEPLOY_PORT || secrets.DEPLOY_PORT }}
+          DEPLOY_USER: ${{ vars.DEPLOY_USER || secrets.DEPLOY_USER }}
+          APP_NAME: hot
+          APP_DIR: /www/wwwroot/hot.kfxz.cn
+          RESET_MODE: ${{ steps.params.outputs.reset_mode }}
+          RESET_CONFIRM: ${{ steps.params.outputs.reset_confirm }}
         run: |
           set -euo pipefail
           DEPLOY_PORT="${DEPLOY_PORT:-22}"
-          RESET_PRODUCTION="${{ github.event_name == 'workflow_dispatch' && inputs.reset_production || 'no' }}"
+          case "$RESET_MODE:$RESET_CONFIRM" in
+            yes:RESET-PRODUCTION-DATA)
+              reset_env="RESET_PRODUCTION='yes' RESET_PRODUCTION_CONFIRM='RESET-PRODUCTION-DATA'"
+              ;;
+            no:)
+              reset_env="RESET_PRODUCTION='no' RESET_PRODUCTION_CONFIRM=''"
+              ;;
+            *)
+              echo "Missing or invalid resolved reset parameters." >&2
+              exit 1
+              ;;
+          esac
           RELEASE_ARCHIVE_NAME="h2-hot2-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.tgz"
           SSH_OPTS=(
             -i "$HOME/.ssh/id_ed25519"
@@ -204,8 +381,10 @@ jobs:
           if remote "test -d '$APP_DIR/current'"; then
             basis=(--copy-dest="$APP_DIR/current")
           fi
+          upload_started=$SECONDS
           rsync -rpcz --timeout=180 --partial-dir=.rsync-partial --no-whole-file --stats \
             -e "$transport" "${basis[@]}" "$payload/" "$host:$stage/tree/"
+          echo "[deploy] timing upload: $((SECONDS-upload_started))s"
           remote bash -s -- "$stage" "$digest" "$GITHUB_SHA" <<'CHECK'
           set -euo pipefail
           cd "$1/tree"
@@ -214,7 +393,7 @@ jobs:
           test "$(cat .release-revision)" = "$3"
           tar -czf "$1/release.tgz" .
           CHECK
-          remote "APP_DIR='$APP_DIR' RELEASE_ARCHIVE='$stage/release.tgz' RESET_PRODUCTION='$RESET_PRODUCTION' RESET_PRODUCTION_CONFIRM='$RESET_PRODUCTION_CONFIRM' bash -s" \
+          remote "APP_DIR='$APP_DIR' APP_NAME='$APP_NAME' RELEASE_ARCHIVE='$stage/release.tgz' $reset_env bash -s" \
             < scripts/deploy-production.sh
 
       - name: Verify deployed revision
