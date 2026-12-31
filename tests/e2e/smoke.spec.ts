@@ -83,7 +83,7 @@ test('访问统计展示指标、趋势与文章排行，并随日期筛选更�
 test('public news page loads its empty or populated feed', async ({ page }) => {
   await page.goto('/');
   await expect(page).toHaveTitle(/资讯/);
-  await expect(page.getByRole('searchbox', { name: '搜索文章' })).toBeVisible();
+  await expect(page.getByRole('textbox', { name: '搜索文章' })).toBeVisible();
   await expect(page.getByRole('button', { name: '搜索', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: '行业资讯' })).toHaveCount(0);
   await expect(page.locator('body')).not.toContainText('Internal Server Error');
