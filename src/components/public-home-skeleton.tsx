@@ -4,12 +4,9 @@ export default function PublicHomeSkeleton() {
   return (
     <PublicPageShell active="articles" mainClassName="px-3 py-4 sm:px-6 sm:py-8">
       <div aria-busy="true" aria-label="文章列表加载中">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 sm:mb-5 sm:gap-4">
-          <div className="h-8 w-28 bg-[var(--public-surface-strong)] sm:h-10 sm:w-36" />
-          <div className="flex w-full min-w-0 items-center gap-2 sm:ml-auto sm:w-auto">
-            <div className="h-9 min-w-0 flex-1 bg-[var(--public-surface-soft)] sm:w-[280px] sm:flex-none" />
-            <div className="h-9 w-14 shrink-0 bg-[var(--public-surface-strong)] sm:w-16" />
-          </div>
+        <div className="mb-3 flex w-full min-w-0 items-center gap-2 md:hidden">
+          <div className="h-9 min-w-0 flex-1 bg-[var(--public-surface-soft)]" />
+          <div className="h-9 w-14 shrink-0 bg-[var(--public-surface-strong)]" />
         </div>
 
         <div className="h-8 w-28 bg-[var(--public-surface-strong)]" />

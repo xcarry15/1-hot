@@ -1,5 +1,6 @@
 'use client'
 
+import type { ReactNode } from 'react'
 import Link from 'next/link'
 import PublicReadingProgress from '@/components/public-reading-progress'
 import { PUBLIC_SITE_NAME, PUBLIC_SITE_TAGLINE } from '@/lib/public-brand'
@@ -16,9 +17,10 @@ const PUBLIC_NAV_ITEMS: Array<{ key: PublicNavKey; label: string; href: string }
 interface Props {
   active?: PublicNavKey
   readingProgress?: boolean
+  action?: ReactNode
 }
 
-export default function PublicHeader({ active, readingProgress = false }: Props) {
+export default function PublicHeader({ active, readingProgress = false, action }: Props) {
   function renderNavItems(mobile = false) {
     return PUBLIC_NAV_ITEMS.map((item) => {
       const isActive = item.key === active
@@ -50,6 +52,11 @@ export default function PublicHeader({ active, readingProgress = false }: Props)
           {renderNavItems()}
         </nav>
 
+        {action ? (
+          <div className="hidden min-w-0 items-center justify-self-end md:flex md:w-[232px] lg:w-[292px]">
+            {action}
+          </div>
+        ) : null}
       </div>
 
       <div id="public-mobile-navigation" className="public-mobile-navigation relative px-4 py-1 md:hidden">

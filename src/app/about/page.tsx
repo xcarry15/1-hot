@@ -107,13 +107,6 @@ export default function AboutPage() {
             </figure>
           </div>
         </section>
-
-        {/* 底部版权 */}
-        <footer className="public-section-enter public-detail-delay-3 mt-8 pt-4 text-center sm:mt-10 sm:pt-6">
-          <p className="text-xs leading-6 text-[var(--public-muted)]">
-            本站仅提供聚合摘要与阅读索引；原文版权及准确信息以原始来源为准。
-          </p>
-        </footer>
       </article>
     </PublicPageShell>
   );

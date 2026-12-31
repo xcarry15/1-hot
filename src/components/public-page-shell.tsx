@@ -8,13 +8,14 @@ interface Props {
   children: ReactNode
   mainClassName: string
   readingProgress?: boolean
+  headerAction?: ReactNode
 }
 
-export default function PublicPageShell({ active, children, mainClassName, readingProgress = false }: Props) {
+export default function PublicPageShell({ active, children, mainClassName, readingProgress = false, headerAction }: Props) {
   return (
     <div className="public-site flex min-h-[100dvh] flex-col bg-background text-foreground">
       <PublicVisitTracker />
-      <PublicHeader active={active} readingProgress={readingProgress} />
+      <PublicHeader active={active} readingProgress={readingProgress} action={headerAction} />
       <main className={`mx-auto w-full max-w-[1200px] flex-1 ${mainClassName}`}>{children}</main>
       <PublicFooter />
     </div>

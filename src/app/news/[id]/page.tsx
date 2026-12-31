@@ -130,6 +130,10 @@ export default async function PublicNewsDetailPage({ params }: { params: Promise
               </div>
             )}
 
+            <p className="mt-4 text-xs leading-6 text-[var(--public-muted)]">
+              本站仅提供聚合摘要与阅读索引；原文版权及准确信息以原始来源为准。
+            </p>
+
             <div className="mt-7 flex justify-center pt-2">
               <PublicShareButton shareUrl={`${getPublicSiteUrl()}/news/${article.id}`} title={article.title} summary={article.summary || article.excerpt} publishedAt={formatPublicDateTime(effectiveDate)} />
             </div>
@@ -141,10 +145,7 @@ export default async function PublicNewsDetailPage({ params }: { params: Promise
                   {article.recentArticles.map((item) => {
                     const itemDate = item.publishedAt || item.createdAt
                     const content = (
-                      <>
-                        <span className="line-clamp-2 text-[var(--public-body)] transition-colors group-hover/recent:text-[var(--public-primary)] group-hover/recent:underline">{item.title}</span>
-                        <p className="mt-1 text-xs text-[var(--public-muted)]">{item.source.name}</p>
-                      </>
+                      <span className="line-clamp-2 text-[var(--public-body)] transition-colors group-hover/recent:text-[var(--public-primary)] group-hover/recent:underline">{item.title}</span>
                     )
                     return (
                       <li key={`${item.relation}-${item.id}`} className="flex items-start justify-between gap-4 border-b border-[var(--public-hairline)] pb-2">

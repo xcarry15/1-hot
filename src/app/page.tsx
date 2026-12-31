@@ -3,6 +3,7 @@ import { Suspense } from 'react'
 import PublicErrorState from '@/components/public-error-state'
 import PublicHomeSkeleton from '@/components/public-home-skeleton'
 import PublicArticleFeed from '@/components/public-article-feed'
+import PublicArticleSearchForm from '@/components/public-article-search-form'
 import PublicPageShell from '@/components/public-page-shell'
 import { listPublicArticles } from '@/lib/public-article-service'
 import { PUBLIC_BROWSER_SITE_NAME } from '@/lib/public-brand'
@@ -46,7 +47,11 @@ async function PublicHomeContent({ searchParams }: { searchParams: Promise<Searc
   const hasFilter = Boolean(search)
 
   return (
-    <PublicPageShell active="articles" mainClassName="px-3 py-4 sm:px-6 sm:py-8">
+    <PublicPageShell
+      active="articles"
+      mainClassName="px-3 py-4 sm:px-6 sm:py-8"
+      headerAction={<PublicArticleSearchForm search={search} hasFilter={hasFilter} />}
+    >
       <PublicArticleFeed
         initialData={data}
         search={search}
