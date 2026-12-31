@@ -137,7 +137,10 @@ export default function PublicArticleFeed({
   return (
     <>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3 sm:mb-5 sm:gap-4">
-        <h1 className="public-display hidden shrink-0 text-2xl leading-tight text-[var(--public-ink)] sm:block sm:text-4xl">行业资讯</h1>
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
+          <h1 className="public-display hidden shrink-0 text-2xl leading-tight text-[var(--public-ink)] sm:block sm:text-4xl">行业资讯</h1>
+          <Link href="/news" className="shrink-0 text-sm text-[var(--public-muted)] underline-offset-4 transition-colors hover:text-[var(--public-primary)] hover:underline">按时间归档 / 分类浏览 →</Link>
+        </div>
         <form method="get" className="flex w-full min-w-0 items-center gap-2 sm:ml-auto sm:w-auto sm:flex-wrap sm:justify-end">
           <label className="min-w-0 flex-1 sm:w-[280px] sm:flex-none">
             <span className="sr-only">搜索文章</span>

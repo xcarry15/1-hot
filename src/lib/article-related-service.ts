@@ -2,6 +2,7 @@ import type { Prisma } from '@prisma/client';
 import { db } from '@/lib/db';
 import { splitBrands } from '@/lib/shared/article-codecs';
 import { isHttpUrl } from '@/lib/url-utils';
+import { publicEventWhere, publicRepresentativeArticleWhere, publicSameEventMemberWhere } from '@/lib/public-visibility';
 
 const RELATED_WINDOW_DAYS = 30;
 const RELATED_CANDIDATE_TAKE = 300;
@@ -88,19 +89,7 @@ function buildEventVisibilityWhere(visibility: RelatedVisibility | undefined): P
   if (!visibility) return null;
 
   if (visibility === 'public') {
-    return {
-      status: 'active',
-      clusterReviewStatus: 'confirmed',
-      publicStatus: 'published',
-      representativeArticleId: { not: null },
-      representativeArticle: {
-        is: {
-          aiStatus: 'done',
-          clusterStatus: 'clustered',
-          source: { is: { publicEnabled: true, deletedAt: null } },
-        },
-      },
-    };
+    return publicEventWhere;
   }
 
   return {
@@ -181,6 +170,7 @@ export async function getRelatedArticlesFor(
     ? {
         eventId: article.eventId,
         ...(eventVisibilityWhere ? { event: { is: eventVisibilityWhere } } : {}),
+        ...(visibility === 'public' ? publicSameEventMemberWhere : {}),
       }
     : null;
   const relationBranches: Prisma.ArticleWhereInput[] = sameEventBranch ? [sameEventBranch] : [];
@@ -189,6 +179,7 @@ export async function getRelatedArticlesFor(
     relationBranches.push({
       OR: brands.map((brand) => ({ brand: { contains: brand } })),
       ...(eventVisibilityWhere ? { representedEvent: { is: eventVisibilityWhere } } : {}),
+      ...(visibility === 'public' ? publicRepresentativeArticleWhere : {}),
     });
   }
   if (relationBranches.length === 0) return [];

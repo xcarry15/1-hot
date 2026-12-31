@@ -137,7 +137,7 @@ async function verifyPublicFeed(url: string) {
       id, url: id, title: i === 10 ? "A'店" : i < 8 ? '店' : '资讯', summary: i === 11 ? '店' : '',
       brand: i === 12 ? '店' : '', sourceId: i === 0 ? 'hidden' : i === 1 ? 'deleted' : 'open',
       aiStatus: i === 2 ? 'pending' : 'done', clusterStatus: i === 3 ? 'needs_review' : 'clustered',
-      publicContentUpdatedAt: i % 2 ? now : null,
+      publicStatus: 'published', publicOverride: 'auto', publicContentUpdatedAt: i % 2 ? now : null,
     })) });
     await client.event.createMany({ data: ids.map((id, i) => ({
       id, firstSeenAt: now, lastSeenAt: now, publicSortAt: i < 8 ? new Date(+now + 1) : i < 491 || i === 509 ? new Date(+now - 1) : now,
@@ -191,7 +191,7 @@ async function verifyPublicFeed(url: string) {
     await client.source.update({ where: { id: 'open' }, data: { name: '来源更名' } });
     const renamed = await reread();
     expect(renamed.revision).not.toBe(revoked.revision);
-    await client.article.create({ data: { id: 'replacement', sourceId: 'open', title: '替换', url: 'replacement', aiStatus: 'done', clusterStatus: 'clustered' } });
+    await client.article.create({ data: { id: 'replacement', sourceId: 'open', title: '替换', url: 'replacement', aiStatus: 'done', clusterStatus: 'clustered', publicStatus: 'published', publicOverride: 'auto' } });
     await client.event.update({ where: { id: '1012' }, data: { representativeArticleId: 'replacement' } });
     expect((await reread()).revision).not.toBe(renamed.revision);
     await client.article.update({ where: { id: 'replacement' }, data: { clusterStatus: 'needs_review' } });

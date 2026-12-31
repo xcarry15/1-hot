@@ -5,6 +5,7 @@ import { parseJsonArray, stripHtml } from '@/lib/shared/article-codecs';
 import { getPublicDateKey } from '@/lib/shared/public-date';
 import { recordPublicEventOriginalClick, recordPublicEventView } from '@/lib/public-view-service';
 import { getRelatedArticlesFor } from '@/lib/article-related-service';
+import { publicEventGateSql, publicEventWhere, publicRepresentativeGateSql } from '@/lib/public-visibility';
 import {
   publicArticleDetailCache,
   revisionEntryFor,
@@ -63,19 +64,7 @@ type PublicEventListRow = Prisma.EventGetPayload<{
   };
 }>;
 
-export const publicEventWhere = {
-  status: 'active',
-  clusterReviewStatus: 'confirmed',
-  publicStatus: 'published',
-  representativeArticleId: { not: null },
-  representativeArticle: {
-    is: {
-      aiStatus: 'done',
-      clusterStatus: 'clustered',
-      source: { is: { publicEnabled: true, deletedAt: null } },
-    },
-  },
-} as const;
+export { publicEventWhere } from '@/lib/public-visibility';
 
 function normalizeText(value: string | undefined, maxLength: number): string {
   return value?.trim().slice(0, maxLength) ?? '';
@@ -145,11 +134,10 @@ function decodeCursor(value: string | undefined): PublicArticleCursor | null {
 function publicFeedSql(search: string, order: 'page' | 'revision') {
   const pattern = `%${search}%`;
   const eligible = Prisma.sql`
-    a.aiStatus = 'done' AND a.clusterStatus = 'clustered'
-    AND s.publicEnabled = 1 AND s.deletedAt IS NULL
+    ${publicRepresentativeGateSql('a', 's')}
     ${search ? Prisma.sql`AND (a.title LIKE ${pattern} OR a.summary LIKE ${pattern} OR a.brand LIKE ${pattern})` : Prisma.empty}
   `;
-  const event = Prisma.sql`e.status = 'active' AND e.clusterReviewStatus = 'confirmed' AND e.publicStatus = 'published'`;
+  const event = publicEventGateSql('e');
   if (order === 'page') {
     return Prisma.sql`
       FROM events e INDEXED BY events_publicStatus_publicSortAt_idx
@@ -160,11 +148,26 @@ function publicFeedSql(search: string, order: 'page' | 'revision') {
     `;
   }
   return Prisma.sql`
-    -- 合并门禁为单个布尔表达式，避免分批读取时按状态索引重复排序。
+    -- 修订按 e.id 顺序分批读取，保留事件表优先的 CROSS JOIN 与布尔门禁。
     FROM events e
     CROSS JOIN articles a ON a.id = e.representativeArticleId
     CROSS JOIN sources s ON s.id = a.sourceId
     WHERE (${event}) IS TRUE AND ${eligible}
+  `;
+}
+
+export function buildPublicFeedIdsSql(params: {
+  search?: string;
+  cursor?: PublicArticleCursor | null;
+  limit?: number;
+} = {}): Prisma.Sql {
+  const search = normalizeText(params.search, 100);
+  const cursor = params.cursor ?? null;
+  const limit = Math.max(1, Math.min(500, Math.floor(params.limit ?? PUBLIC_PAGE_SIZE + 1)));
+  return Prisma.sql`
+    SELECT e.id ${publicFeedSql(search, 'page')}
+    ${cursor ? Prisma.sql`AND (e.publicSortAt, e.id) < (${cursor.publicSortAt}, ${cursor.id})` : Prisma.empty}
+    ORDER BY e.publicSortAt DESC, e.id DESC LIMIT ${limit}
   `;
 }
 
@@ -176,11 +179,7 @@ async function buildListInTransaction(tx: Prisma.TransactionClient, params: Publ
   const search = normalizeText(params.search, 100);
   const cursor = decodeCursor(params.cursor);
   // 先按索引确定至多 13 个公开事件，避免 ORM 关联排序扫描整个结果集。
-  const ids = await tx.$queryRaw<{ id: string }[]>`
-    SELECT e.id ${publicFeedSql(search, 'page')}
-    ${cursor ? Prisma.sql`AND (e.publicSortAt, e.id) < (${cursor.publicSortAt}, ${cursor.id})` : Prisma.empty}
-    ORDER BY e.publicSortAt DESC, e.id DESC LIMIT ${PUBLIC_PAGE_SIZE + 1}
-  `;
+  const ids = await tx.$queryRaw<{ id: string }[]>(buildPublicFeedIdsSql({ search, cursor }));
   const rows = await tx.event.findMany({
     where: { id: { in: ids.map(({ id }) => id) } },
     select: {

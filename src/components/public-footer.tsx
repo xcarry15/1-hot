@@ -11,7 +11,11 @@ export default function PublicFooter() {
           <span className="mx-2 text-[var(--public-hairline-strong)]">·</span>
           <span>{PUBLIC_SITE_TAGLINE}</span>
         </div>
-        <div className="flex items-center">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <Link href="/news" className="text-[var(--public-muted)] underline-offset-4 transition-colors hover:text-[var(--public-primary)] hover:underline">资讯归档</Link>
+          <Link href="/tools" className="text-[var(--public-muted)] underline-offset-4 transition-colors hover:text-[var(--public-primary)] hover:underline">选址工具</Link>
+          <Link href="/about" className="text-[var(--public-muted)] underline-offset-4 transition-colors hover:text-[var(--public-primary)] hover:underline">关于</Link>
+          <span className="text-[var(--public-hairline-strong)]" aria-hidden="true">·</span>
           <Link
             href="/admin"
             prefetch={false}

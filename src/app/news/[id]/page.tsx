@@ -5,12 +5,15 @@ import { cache } from 'react'
 import { Badge } from '@/components/ui/badge'
 import PublicErrorState from '@/components/public-error-state'
 import PublicOriginalLink, { PublicShareButton } from '@/components/public-original-link'
+import PublicArticleExpansion, { type PublicArticleRelatedTool } from '@/components/public-article-expansion'
 import PublicPageShell from '@/components/public-page-shell'
 import PublicViewTracker from '@/components/public-view-tracker'
 import { ScoreBadge } from '@/components/ui/score-badge'
 import { getPublicArticleDetail } from '@/lib/public-article-service'
+import { archiveCategoryPath } from '@/lib/public-archive-url'
 import { PUBLIC_BROWSER_SITE_NAME, PUBLIC_SITE_NAME } from '@/lib/public-brand'
 import { getPublicSiteUrl } from '@/lib/public-site'
+import { getPublicToolCategories } from '@/lib/tool-directory-service'
 import { splitBrands } from '@/lib/shared/article-codecs'
 import { formatDaysAgo } from '@/lib/shared/date'
 import { formatPublicDateTime } from '@/lib/shared/public-date'
@@ -70,6 +73,35 @@ export default async function PublicNewsDetailPage({ params }: { params: Promise
   // 飞书等外部推送可能保留已删除或已撤回文章的旧链接；统一回到首页，避免落到无操作价值的 404 页面。
   if (!article) redirect('/')
   const brands = splitBrands(article.brand)
+  const category = article.category.trim()
+  const categoryPath = category ? archiveCategoryPath(category) : null
+  let relatedTools: PublicArticleRelatedTool[] = []
+  try {
+    const categories = await getPublicToolCategories()
+    relatedTools = categories
+      .flatMap((item) => item.tools)
+      .filter((tool) => (
+        tool.status === 'active'
+        && !tool.requiresPassword
+        && typeof tool.href === 'string'
+        && /^https:\/\//.test(tool.href)
+      ))
+      .map((tool, index) => {
+        const text = `${tool.name} ${tool.description}`
+        const score = (/POI|点位|聚客|竞品|经纬度|坐标|地图|商圈/.test(text) ? 2 : 0)
+          + (/选址|测算|回归|BI|分析/.test(text) ? 1 : 0)
+        return { tool, index, score }
+      })
+      .sort((left, right) => right.score - left.score || left.index - right.index)
+      .slice(0, 3)
+      .map(({ tool }) => ({
+        id: tool.id,
+        name: tool.name,
+        href: tool.href as string,
+      }))
+  } catch {
+    relatedTools = []
+  }
   const originalUrl = safeExternalUrl(article.url)
   const effectiveDate = article.publishedAt || article.createdAt
   const hasSummary = Boolean(article.summary)
@@ -83,6 +115,11 @@ export default async function PublicNewsDetailPage({ params }: { params: Promise
           <Link href="/" className="public-back-link inline-flex items-center text-sm text-[var(--public-muted)] underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--public-primary)]">
             ← 返回文章列表
           </Link>
+          <nav className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--public-muted)]" aria-label="文章归档路径">
+            <Link href="/news" className="underline-offset-4 hover:text-[var(--public-primary)] hover:underline">资讯归档</Link>
+            {categoryPath && <Link href={categoryPath} className="underline-offset-4 hover:text-[var(--public-primary)] hover:underline">{category}分类</Link>}
+            <Link href="/tools" className="underline-offset-4 hover:text-[var(--public-primary)] hover:underline">选址与数据工具</Link>
+          </nav>
 
           <article className="mt-3 break-words pb-5 pt-3 sm:px-8 sm:pb-7 sm:pt-4">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--public-muted)]">
@@ -133,6 +170,16 @@ export default async function PublicNewsDetailPage({ params }: { params: Promise
             <div className="mt-7 flex justify-center pt-2">
               <PublicShareButton shareUrl={`${getPublicSiteUrl()}/news/${article.id}`} title={article.title} summary={article.summary || article.excerpt} publishedAt={formatPublicDateTime(effectiveDate)} />
             </div>
+
+            <PublicArticleExpansion
+              article={{
+                title: article.title,
+                category,
+                summary: article.summary,
+                keyPoints: article.keyPoints,
+              }}
+              relatedTools={relatedTools}
+            />
 
             {article.recentArticles.length > 0 && (
               <section className="mt-7 border-t border-[var(--public-hairline)] pt-5" aria-labelledby="recent-articles-title">

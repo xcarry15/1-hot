@@ -9,7 +9,9 @@ export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
   title: `工具 · ${PUBLIC_BROWSER_SITE_NAME}`,
-  description: '选址、地理位置、数据分析与文件工具入口。',
+  description: '开发选址助手工具中心：按当前启用的分类展示选址、点位、地图与数据分析工具入口。',
+  alternates: { canonical: '/tools' },
+  robots: { index: true, follow: true },
 };
 
 export default function ToolsRoute() {

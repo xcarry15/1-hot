@@ -17,13 +17,18 @@ Next.js 与 `eslint-config-next` 同步使用 16.4.3，包含 16.4.1 的安全�
 ## 产品入口
 
 - `/`：精选行业资讯列表。
-- `/news/[id]`：公开资讯详情，`id` 为 Event ID。
-- `/tools`：选址、地理位置、数据分析和文件工具目录。
+- `/news`：公开资讯服务端渲染归档（第 1 页），按当前公开文章的真实分类导航；`/news/page/[page]`、`/news/category/[category]`、`/news/category/[category]/page/[page]` 为可爬分页/分类入口，越界页和无效分类返回 404。
+- `/news/[id]`：公开资讯详情，`id` 为 Event ID；提供归档/分类/工具回链，并在正文后展示精简的「选址核对建议」，明确标注为基于公开分类的分析、非原文事实。
+- `/tools`：选址、地理位置、数据分析和文件工具目录，包含精简说明与分类锚点；受限工具不提供直链。
 - `/about`：产品说明与联系入口。
+- `/sitemap.xml`：动态生成，包含首页、`/news`、`/tools`、`/about`、分页/分类归档入口和当前公开文章；`lastModified` 使用数据库真实更新时间，不伪造构建时间；统一公开门禁排除隐藏/草稿覆盖、已撤回、未发布及公私不一致内容；游标分批读取并硬限制总 URL 不超过 50000 条。
+- `/robots.txt`：允许公开页面，禁止 `/admin` 与 `/api/`，并声明 sitemap 地址。
 - `/admin`：Token 会话保护的管理后台。
 - `/api/health`：匿名就绪检查；同时验证应用进程与 SQLite 可访问性，数据库异常时返回 503；GitHub Actions 发布包还返回当前 Git revision 供部署验收。
 
 公开端统一复用 `PublicPageShell`、公共头部与页脚；产品名称和文案常量集中在 `src/lib/public-brand.ts`。
+
+公开列表、详情、相关文章、归档和 sitemap 统一通过 `src/lib/public-visibility.ts` 的公开门禁（代表文章需公开状态已发布、覆盖为 `auto`/`public`、来源公开且未删除、AI/聚类完成；同事件非代表关联报道也需排除隐藏/草稿/撤回及非公开来源）。归档通过 `src/lib/public-archive-service.ts` 使用公开事件索引、最少字段、批量游标、12 条/页和最多 500 页（末页不生成下一页）；分类名拒绝路径分隔符、查询/片段符号、百分号、控制字符、非法长度和边缘空白，sitemap 与归档页面动态读取。文章页「选址核对建议」只基于公开分类与要点给出精简核对建议，不调用 AI、不修改历史文章内容。
 
 匿名后台登录与公开分享海报接口的 JSON 正文限制为 16KiB，服务端按声明长度和实际流字节数拒绝超限请求。
 
@@ -45,7 +50,7 @@ Next.js 与 `eslint-config-next` 同步使用 16.4.3，包含 16.4.1 的安全�
 - Event 人工确认、换代表、移动、合并和拆分在同一事务保存归属、代表、审计与公开投影，失败一起回滚；成功提交后清理公开缓存，不额外创建已经完成的 EventDirty 待办。
 - `needs_review` 只在 AI 分析后产生，在确认前不能成为代表文章、公开或推送。
 
-公开读取和发布规则集中在 `src/lib/public-article-service.ts`、`src/lib/public-publication-service.ts` 和 `src/lib/event-release-policy.ts`。Route Handler 只处理鉴权、参数与响应转换。
+公开读取和发布规则集中在 `src/lib/public-visibility.ts`、`src/lib/public-article-service.ts`、`src/lib/public-publication-service.ts` 和 `src/lib/event-release-policy.ts`。Route Handler 只处理鉴权、参数与响应转换。
 
 文章历史搜索直接查询 Article 的标题、正文、摘要、品牌和事件标识，不维护额外的派生搜索表；关键词命中明细由独立的关键词模块维护。关键词管理请求正文最大 5MB；XLSX 导入限制 32 个压缩包文件、单项解压 8MB、总解压 20MB、8 张工作表、10 万行和 16 列。导入会按当前词库重算近 90 天已抓取文章的白名单命中明细，关键词管理页也可手动重算。
 
@@ -163,6 +168,16 @@ scripts/                 生产初始化、自动部署和数据库维护脚本
 bat/                     Windows 初始化、部署打包与运维说明
 .github/workflows/       CI 与生产部署工作流
 docs/                    审计、整改与调研记录
+```
+
+## 离线 SEO 日志分析
+
+`scripts/analyze-search-crawler-logs.ts` 是按需运行的本地离线脚本，不接入管理接口、定时任务或 CI 自动执行。它聚焦 **Baiduspider**：读取 `hot.kfxz.cn`、`poi.kfxz.cn`、`xzq.kfxz.cn`、`lat.kfxz.cn` 的 Nginx 日志（支持 `.gz` 轮转）和本地 sitemap XML/URL 清单，支持 `Asia/Shanghai` 日期区间与可选本地核验 IP/CIDR 清单，统计 UA 命中、已核验/未核验请求、状态分布、独立成功 URL 及 sitemap 已观察/未观察到 URL 覆盖。仅凭 UA 不计为已核验；输出不包含原始 IP、查询参数、原始日志行或路径明细。详见 [`docs/seo-crawler-log-analysis.md`](docs/seo-crawler-log-analysis.md)。
+
+```bash
+npm run seo:crawl-log -- --sample --format markdown
+npm run seo:crawl-log -- --log-dir /www/wwwlogs --from 2026-12-01 --to 2026-12-31 \
+  --verified /tmp/baiduspider-ips.txt --sitemap /tmp/sitemap.xml --out /tmp/baidu-report.json
 ```
 
 ## 本地运行

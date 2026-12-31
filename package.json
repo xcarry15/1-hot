@@ -18,6 +18,7 @@
     "test:all": "npm run test && npm run test:migrations",
     "measure:history-scaling": "tsx scripts/measure-history-scaling.ts",
     "measure:history-footprint": "tsx scripts/measure-history-footprint.ts",
+    "seo:crawl-log": "tsx scripts/analyze-search-crawler-logs.ts",
     "test:e2e": "playwright test",
     "verify": "npm run lint && npm run typecheck && npm run test:all && npm run build",
     "test:watch": "vitest",

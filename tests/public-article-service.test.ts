@@ -18,9 +18,13 @@ const interactionMocks = vi.hoisted(() => ({
 
 vi.mock('@/lib/db', () => {
   const event = { findMany: mocks.eventFindMany, findFirst: mocks.eventFindFirst, count: mocks.eventCount, groupBy: mocks.eventGroupBy };
-  const $queryRaw = (query: TemplateStringsArray, ...values: unknown[]) => query[0].includes('articleCount')
-    ? mocks.eventRevisionFindMany(query, ...values)
-    : Promise.resolve([{ id: 'e1' }]);
+  const $queryRaw = (query: TemplateStringsArray | { strings?: readonly string[] }, ...values: unknown[]) => {
+    const raw = query as { strings?: readonly string[]; join?: (separator?: string) => string };
+    const text = raw.strings ? raw.strings.join('') : (typeof raw.join === 'function' ? raw.join('') : '');
+    return text.includes('articleCount')
+      ? mocks.eventRevisionFindMany(query, ...values)
+      : Promise.resolve([{ id: 'e1' }]);
+  };
   mocks.transaction.mockImplementation((fn: (tx: unknown) => unknown) => fn({ event, $queryRaw, publicFeedVersion: { findUnique: async () => ({ version: 1n }) } }));
   return { db: {
     event,
