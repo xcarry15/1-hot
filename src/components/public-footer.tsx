@@ -4,7 +4,7 @@ import { PUBLIC_SITE_NAME, PUBLIC_SITE_TAGLINE } from '@/lib/public-brand'
 
 export default function PublicFooter() {
   return (
-    <footer className="mt-8 border-t border-[var(--public-hairline)] bg-[var(--public-surface-soft)]">
+    <footer className="mt-8 border-t border-[var(--public-hairline)] bg-[var(--public-canvas)]">
       <div className="mx-auto flex max-w-[1200px] flex-col gap-2 px-4 py-6 text-xs text-[var(--public-muted)] sm:flex-row sm:items-center sm:justify-between sm:px-6">
         <div>
           <span className="font-medium text-[var(--public-ink)]">{PUBLIC_SITE_NAME}</span>
